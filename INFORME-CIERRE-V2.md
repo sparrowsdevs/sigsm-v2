@@ -206,3 +206,13 @@ Requieren validación o decisión del Hospital (no se presentan como terminados)
 - La contraseña de prueba de la cuenta de chofer se restauró al valor documentado (autorizado por el responsable; respaldo previo y registro en la auditoría como `usuario.contrasena.restablecimiento_prueba`). Las 13 cuentas inician sesión.
 - Manual 2.0.4 (DOCX y PDF) regenerado con capturas nuevas: sección nueva «Consultas del funcionario», funciones administrativas en la Parte II, **un único código QR** por documento con destino verificado (decodificación independiente: `https://v2.sigsm.xyz`, que abre el inicio de sesión), sin menciones a «demo». Los documentos con credenciales de prueba se mantienen fuera del repositorio.
 - No se hizo push de la rama `v2` (decisión del responsable).
+
+## 13. Cuentas de prueba sin vencimiento y publicación (2 de diciembre de 2026)
+
+- **Cuentas de prueba:** por decisión del responsable, las 13 cuentas ficticias permanecen activas **sin fecha de vencimiento automática** hasta que el Hospital decida desactivarlas, cambiar sus contraseñas o modificar sus permisos.
+  - El único vencimiento existente era el rol «Analista de encuestas» de la cuenta «Solicitante», hasta el 09/12/2026. Se quitó conservando el mismo rol y alcance, con respaldo previo y registro en la auditoría.
+  - La semilla de la instancia compartida ya no crea esa fecha. El entorno de prueba conserva la delegación de 7 días que verifican las pruebas.
+  - Verificación posterior: 13/13 inicios de sesión (`pruebas/verificar-logins.php`, solo lectura), roles y áreas idénticos a los previos, funcionario 12/12. En local, 41/41 y 139/139.
+  - El cierre por inactividad y el bloqueo temporal por intentos fallidos se mantienen: son controles de seguridad, no vencimientos.
+- **Versión publicada:** sigue siendo 2.0.4. Este cambio es de datos, no de código de la aplicación.
+- **Publicación:** autorizada en `https://github.com/sparrowsdevs/sigsm-v2.git` (rama `v2`, sin merge a `main`). Antes de publicar se revisó toda la historia de la rama: sin secretos.
