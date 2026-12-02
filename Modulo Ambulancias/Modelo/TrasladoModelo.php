@@ -1,775 +1,412 @@
 <?php
+/*
+ * Traslados: ciclo OPERATIVO (Por asignar → Asignado → En curso → Finalizado | Cancelado).
+ * Un traslado existe solo para solicitudes APROBADAS (ver SolicitudModelo::aprobar).
+ *
+ * Asignación sin conflictos (todo en una transacción):
+ *   1. bloqueo del traslado;
+ *   2. bloqueo del VEHÍCULO (mutex de su agenda) y verificación de reservas e indisponibilidades;
+ *   3. bloqueo de las filas de chofer y acompañante (en orden de id, evita interbloqueos)
+ *      y verificación de que no estén en otro traslado activo superpuesto;
+ *   4. liberación de la reserva anterior y creación de la nueva.
+ */
+declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Conexion BD/conexion.php';
-
-/** Error de regla de negocio: se le informa al usuario, no es una falla del sistema. */
-class ReglaDeNegocioException extends Exception
-{
-}
+require_once __DIR__ . '/../../Servicios Comunes/Seguridad/Http.php';
+require_once __DIR__ . '/../../Servicios Comunes/Configuracion/Fechas.php';
+require_once __DIR__ . '/../../Servicios Comunes/Auditoria/Auditoria.php';
+require_once __DIR__ . '/../../Servicios Comunes/Configuracion/Parametros.php';
+require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/usuarioModelo.php';
+require_once __DIR__ . '/../../Modulo Flota/Modelo/FlotaModelo.php';
+require_once __DIR__ . '/SolicitudModelo.php';
 
 class TrasladoModelo
 {
-    // Nombres de los registros de catálogo que usa el formulario
-    /** Elemento «sin equipamiento» (el paciente no necesita camilla ni silla): lo puede llevar cualquier vehículo. */
-    public const ELEMENTO_SIN_EQUIPO = 'Ninguno';
+    public const POR_ASIGNAR = 'POR_ASIGNAR';
+    public const ASIGNADO = 'ASIGNADO';
+    public const EN_CURSO = 'EN_CURSO';
+    public const FINALIZADO = 'FINALIZADO';
+    public const CANCELADO = 'CANCELADO';
 
-    public const CANAL_FORMULARIO = 'App Interna';
-    public const ESTADO_SOLICITADO = 'Solicitado';
-    public const ESTADO_VEHICULO_ASIGNADO = 'Vehículo Asignado';
-    public const ESTADO_EN_TRANSITO = 'En Tránsito';
-    public const ESTADO_COMPLETADO = 'Completado';
-    public const ESTADO_CANCELADO = 'Cancelado'; // borrado lógico
-
-    /** Estados que ya no admiten cambios (Cancelado solo puede reactivarse). */
-    private const ESTADOS_FINALES = [self::ESTADO_COMPLETADO, self::ESTADO_CANCELADO];
-
-    /** Flujo permitido de estados desde el formulario de edición (cancelar es una acción aparte). */
-    private const TRANSICIONES = [
-        self::ESTADO_SOLICITADO => [self::ESTADO_VEHICULO_ASIGNADO],
-        self::ESTADO_VEHICULO_ASIGNADO => [self::ESTADO_SOLICITADO, self::ESTADO_EN_TRANSITO],
-        self::ESTADO_EN_TRANSITO => [self::ESTADO_COMPLETADO],
-    ];
-
-    /** Subconsulta escalar: nombre del último estado registrado del traslado "t". */
-    private const SQL_ESTADO_ACTUAL =
-        '(SELECT e.nombre FROM historial_estado h
-          INNER JOIN estado_traslado e ON e.id_estado = h.id_estado
-          WHERE h.id_traslado = t.id_traslado
-          ORDER BY h.id_historial DESC LIMIT 1)';
-
-    private PDO $conexion;
+    private PDO $pdo;
+    private SolicitudModelo $solicitudes;
+    private FlotaModelo $flota;
 
     public function __construct()
     {
-        $this->conexion = Conexion::obtenerConexion();
+        $this->pdo = Conexion::obtenerConexion();
+        $this->solicitudes = new SolicitudModelo();
+        $this->flota = new FlotaModelo();
     }
 
-    // ------------------------------------------------------------------
-    // Catálogos para poblar el formulario
-    // ------------------------------------------------------------------
-
-    /** Elementos que acompañan al paciente (camilla, silla de ruedas, ninguno). */
-    public function obtenerTiposElemento(): array
+    public static function codigo(int $idTraslado): string
     {
-        $consulta = $this->conexion->prepare(
-            'SELECT id_tipo_elemento, nombre FROM tipo_elemento ORDER BY id_tipo_elemento'
-        );
-        $consulta->execute();
-        return $consulta->fetchAll();
+        return sprintf('TR-%05d', $idTraslado);
     }
 
-    /** Ubicaciones disponibles como origen o destino. */
-    public function obtenerUbicaciones(): array
+    public function estados(): array
     {
-        $consulta = $this->conexion->prepare(
-            'SELECT id_ubicacion, nombre FROM ubicacion ORDER BY nombre'
-        );
-        $consulta->execute();
-        return $consulta->fetchAll();
+        return $this->pdo->query('SELECT codigo, nombre FROM estado_traslado ORDER BY orden')->fetchAll();
     }
 
     /**
-     * Vehículos con su tipo y la lista de elementos que pueden transportar
-     * (tabla compatibilidad). Cada vehículo trae 'elementos_compatibles':
-     * arreglo de id_tipo_elemento.
+     * Traslados para planificación/ejecución.
+     * $condicion: alcance ya armado (p. ej. personal: chofer o acompañante = yo).
      */
-    public function obtenerVehiculos(): array
+    /** WHERE común de listado y conteo de traslados. */
+    private function condicionesListado(string $condicion, array &$parametros, array $f): string
     {
-        $consulta = $this->conexion->prepare(
-            'SELECT v.id_vehiculo, v.matricula, t.nombre AS tipo, v.id_tipo_vehiculo
-             FROM vehiculo v
-             INNER JOIN tipo_vehiculo t ON t.id_tipo_vehiculo = v.id_tipo_vehiculo
-             ORDER BY v.matricula'
-        );
-        $consulta->execute();
-        $vehiculos = $consulta->fetchAll();
-
-        $consultaCompat = $this->conexion->prepare(
-            'SELECT id_tipo_vehiculo, id_tipo_elemento FROM compatibilidad'
-        );
-        $consultaCompat->execute();
-
-        $compatibles = [];
-        foreach ($consultaCompat->fetchAll() as $fila) {
-            $compatibles[(int) $fila['id_tipo_vehiculo']][] = (int) $fila['id_tipo_elemento'];
+        $where = [$condicion];
+        if (!empty($f['estado'])) {
+            $where[] = 'et.codigo = :f_estado';
+            $parametros[':f_estado'] = $f['estado'];
+        } elseif (empty($f['todos'])) {
+            $where[] = "et.codigo IN ('POR_ASIGNAR','ASIGNADO','EN_CURSO')";
         }
+        if (!empty($f['desde'])) {
+            $where[] = 't.hora_prevista >= :f_desde';
+            $parametros[':f_desde'] = $f['desde'] . ' 00:00:00';
+        }
+        if (!empty($f['hasta'])) {
+            $where[] = 't.hora_prevista < DATE_ADD(:f_hasta, INTERVAL 1 DAY)';
+            $parametros[':f_hasta'] = $f['hasta'];
+        }
+        return implode(' AND ', $where);
+    }
 
-        // «Ninguno» (sin equipamiento) es compatible con todos los vehículos
-        $consultaSinEquipo = $this->conexion->prepare(
-            'SELECT id_tipo_elemento FROM tipo_elemento WHERE nombre = :nombre'
+    /** Cantidad de traslados del listado (misma condición y filtros). */
+    public function contarListado(string $condicion, array $parametros, array $f = []): int
+    {
+        $w = $this->condicionesListado($condicion, $parametros, $f);
+        $c = $this->pdo->prepare("SELECT COUNT(*) FROM traslado t
+                                   INNER JOIN estado_traslado et ON et.id_estado = t.id_estado_actual
+                                   INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud
+                                  WHERE $w");
+        $c->execute($parametros);
+        return (int) $c->fetchColumn();
+    }
+
+    /** Listado paginado EN SQL (LIMIT/OFFSET). */
+    public function listar(string $condicion, array $parametros, array $f = [], int $limite = 500, int $offset = 0): array
+    {
+        $where = [$this->condicionesListado($condicion, $parametros, $f)];
+        $sql = "SELECT t.id_traslado, t.id_solicitud, t.hora_prevista, t.hora_fin_estimada, t.hora_real, t.hora_retorno,
+                       t.id_vehiculo, t.id_chofer, t.id_enfermero, t.observaciones,
+                       et.codigo AS estado_codigo, et.nombre AS estado_nombre,
+                       s.id_tipo_elemento, s.contiene_confidencial, s.nombre_fecha_especial, s.con_retorno, s.id_usuario_solicita, s.id_area_solicitante,
+                       tt.nombre AS tipo_nombre, tt.codigo AS tipo_codigo, pr.nombre AS prioridad_nombre, pr.color AS prioridad_color, pr.nivel AS prioridad_nivel,
+                       te.nombre AS elemento, uo.nombre AS origen, ud.nombre AS destino,
+                       v.matricula, v.identificador_interno, tv.nombre AS tipo_vehiculo,
+                       CONCAT(uc.nombre, ' ', uc.apellido) AS chofer, CONCAT(ua.nombre, ' ', ua.apellido) AS acompanante,
+                       a.nombre AS area_nombre
+                  FROM traslado t
+                  INNER JOIN estado_traslado et ON et.id_estado = t.id_estado_actual
+                  INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud
+                  INNER JOIN tipo_traslado tt ON tt.id_tipo_traslado = s.id_tipo_traslado
+                  INNER JOIN prioridad pr ON pr.id_prioridad = s.id_prioridad
+                  INNER JOIN ubicacion uo ON uo.id_ubicacion = s.id_origen
+                  INNER JOIN ubicacion ud ON ud.id_ubicacion = s.id_destino
+                  LEFT JOIN area a ON a.id_area = s.id_area_solicitante
+                  LEFT JOIN tipo_elemento te ON te.id_tipo_elemento = s.id_tipo_elemento
+                  LEFT JOIN vehiculo v ON v.id_vehiculo = t.id_vehiculo
+                  LEFT JOIN tipo_vehiculo tv ON tv.id_tipo_vehiculo = v.id_tipo_vehiculo
+                  LEFT JOIN usuario uc ON uc.id_usuario = t.id_chofer
+                  LEFT JOIN usuario ua ON ua.id_usuario = t.id_enfermero
+                 WHERE " . implode(' AND ', $where) . '
+                 ORDER BY t.hora_prevista ASC, pr.nivel DESC, t.id_traslado ASC
+                 LIMIT ' . max(1, min(500, $limite)) . ' OFFSET ' . max(0, $offset);
+        $c = $this->pdo->prepare($sql);
+        $c->execute($parametros);
+        return $c->fetchAll();
+    }
+
+    /** Resumen para las tarjetas (conteo por estado del traslado, según alcance). */
+    public function contarPorEstado(string $condicion, array $parametros): array
+    {
+        $c = $this->pdo->prepare(
+            "SELECT et.codigo, COUNT(*) AS n FROM traslado t
+               INNER JOIN estado_traslado et ON et.id_estado = t.id_estado_actual
+               INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud
+              WHERE $condicion GROUP BY et.codigo"
         );
-        $consultaSinEquipo->bindValue(':nombre', self::ELEMENTO_SIN_EQUIPO, PDO::PARAM_STR);
-        $consultaSinEquipo->execute();
-        $idSinEquipo = $consultaSinEquipo->fetchColumn();
-
-        foreach ($vehiculos as &$vehiculo) {
-            $vehiculo['elementos_compatibles'] = $compatibles[(int) $vehiculo['id_tipo_vehiculo']] ?? [];
-            if ($idSinEquipo !== false && !in_array((int) $idSinEquipo, $vehiculo['elementos_compatibles'], true)) {
-                $vehiculo['elementos_compatibles'][] = (int) $idSinEquipo;
-            }
+        $c->execute($parametros);
+        $res = [];
+        foreach ($c->fetchAll() as $f) {
+            $res[$f['codigo']] = (int) $f['n'];
         }
-        unset($vehiculo);
-
-        return $vehiculos;
+        return $res;
     }
 
-    /** Tipos de vehículo, para dar de alta un vehículo desde el formulario. */
-    public function obtenerTiposVehiculo(): array
+    /** Bloquea y devuelve el traslado (solo la fila de traslado queda bloqueada). */
+    private function bloquear(int $idTraslado): array
     {
-        $consulta = $this->conexion->prepare(
-            'SELECT id_tipo_vehiculo, nombre FROM tipo_vehiculo ORDER BY nombre'
+        $this->pdo->prepare('SELECT id_traslado FROM traslado WHERE id_traslado = :t FOR UPDATE')->execute([':t' => $idTraslado]);
+        $c = $this->pdo->prepare(
+            'SELECT t.*, et.codigo AS estado_codigo, s.id_tipo_elemento, s.contiene_confidencial, s.id_usuario_solicita,
+                    s.id_area_solicitante, tt.codigo AS tipo_codigo
+               FROM traslado t
+               INNER JOIN estado_traslado et ON et.id_estado = t.id_estado_actual
+               INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud
+               INNER JOIN tipo_traslado tt ON tt.id_tipo_traslado = s.id_tipo_traslado
+              WHERE t.id_traslado = :t'
         );
-        $consulta->execute();
-        return $consulta->fetchAll();
-    }
-
-    /** Usuarios activos, para elegir chofer y personal acompañante. */
-    public function obtenerUsuariosActivos(): array
-    {
-        $consulta = $this->conexion->prepare(
-            'SELECT id_usuario, nombre, apellido, cedula
-             FROM usuario
-             WHERE activo = TRUE
-             ORDER BY apellido, nombre'
-        );
-        $consulta->execute();
-        return $consulta->fetchAll();
-    }
-
-    // ------------------------------------------------------------------
-    // Ubicaciones
-    // ------------------------------------------------------------------
-
-    /**
-     * Crea una ubicación nueva. Si ya existe una con el mismo nombre
-     * (sin distinguir mayúsculas), devuelve la existente.
-     *
-     * @return array ['id_ubicacion' => int, 'nombre' => string, 'existia' => bool]
-     */
-    public function crearUbicacion(string $nombre): array
-    {
-        $buscar = $this->conexion->prepare(
-            'SELECT id_ubicacion, nombre FROM ubicacion WHERE LOWER(nombre) = LOWER(:nombre)'
-        );
-        $buscar->bindValue(':nombre', $nombre, PDO::PARAM_STR);
-        $buscar->execute();
-        $existente = $buscar->fetch();
-
-        if ($existente !== false) {
-            return [
-                'id_ubicacion' => (int) $existente['id_ubicacion'],
-                'nombre' => $existente['nombre'],
-                'existia' => true,
-            ];
-        }
-
-        $insertar = $this->conexion->prepare('INSERT INTO ubicacion (nombre) VALUES (:nombre)');
-        $insertar->bindValue(':nombre', $nombre, PDO::PARAM_STR);
-        $insertar->execute();
-
-        return [
-            'id_ubicacion' => (int) $this->conexion->lastInsertId(),
-            'nombre' => $nombre,
-            'existia' => false,
-        ];
-    }
-
-    // ------------------------------------------------------------------
-    // Vehículos
-    // ------------------------------------------------------------------
-
-    /**
-     * Da de alta un vehículo de la flota. La matrícula llega normalizada
-     * (mayúsculas, espacios simples). Si ya existe un vehículo con la misma
-     * matrícula (sin contar espacios ni guiones), devuelve el existente.
-     *
-     * @return array datos del vehículo como en obtenerVehiculos(), más 'existia' => bool
-     */
-    public function crearVehiculo(string $matricula, int $idTipoVehiculo): array
-    {
-        $buscar = $this->conexion->prepare(
-            "SELECT id_vehiculo FROM vehiculo
-             WHERE REPLACE(REPLACE(UPPER(matricula), '-', ''), ' ', '') = :compacta"
-        );
-        $buscar->bindValue(':compacta', str_replace(['-', ' '], '', $matricula), PDO::PARAM_STR);
-        $buscar->execute();
-        $idExistente = $buscar->fetchColumn();
-
-        if ($idExistente !== false) {
-            $idVehiculo = (int) $idExistente;
-            $existia = true;
-        } else {
-            $insertar = $this->conexion->prepare(
-                'INSERT INTO vehiculo (matricula, id_tipo_vehiculo) VALUES (:matricula, :id_tipo)'
-            );
-            $insertar->bindValue(':matricula', $matricula, PDO::PARAM_STR);
-            $insertar->bindValue(':id_tipo', $idTipoVehiculo, PDO::PARAM_INT);
-            $insertar->execute();
-            $idVehiculo = (int) $this->conexion->lastInsertId();
-            $existia = false;
-        }
-
-        // Se reutiliza obtenerVehiculos() para devolver el tipo y los elementos compatibles
-        foreach ($this->obtenerVehiculos() as $vehiculo) {
-            if ((int) $vehiculo['id_vehiculo'] === $idVehiculo) {
-                $vehiculo['existia'] = $existia;
-                return $vehiculo;
-            }
-        }
-        throw new RuntimeException('No fue posible recuperar el vehículo registrado.');
-    }
-
-    // ------------------------------------------------------------------
-    // Pacientes
-    // ------------------------------------------------------------------
-
-    /** Busca un paciente por cédula (solo dígitos). */
-    public function buscarPaciente(string $ci): array|false
-    {
-        $consulta = $this->conexion->prepare(
-            'SELECT ci, nombre, apellido FROM paciente WHERE ci = :ci'
-        );
-        $consulta->bindValue(':ci', $ci, PDO::PARAM_STR);
-        $consulta->execute();
-        return $consulta->fetch();
-    }
-
-    // ------------------------------------------------------------------
-    // Validaciones de negocio
-    // ------------------------------------------------------------------
-
-    /** Indica si el vehículo puede transportar el elemento (tabla compatibilidad). */
-    public function esVehiculoCompatible(int $idVehiculo, int $idTipoElemento): bool
-    {
-        // El elemento «Ninguno» lo puede llevar cualquier vehículo; el resto, según la tabla compatibilidad
-        $consulta = $this->conexion->prepare(
-            'SELECT COUNT(*) FROM vehiculo v
-             WHERE v.id_vehiculo = :id_vehiculo
-               AND (EXISTS (SELECT 1 FROM tipo_elemento te
-                            WHERE te.id_tipo_elemento = :id_elemento_a AND te.nombre = :sin_equipo)
-                    OR EXISTS (SELECT 1 FROM compatibilidad c
-                               WHERE c.id_tipo_vehiculo = v.id_tipo_vehiculo
-                                 AND c.id_tipo_elemento = :id_elemento_b))'
-        );
-        $consulta->bindValue(':id_vehiculo', $idVehiculo, PDO::PARAM_INT);
-        $consulta->bindValue(':id_elemento_a', $idTipoElemento, PDO::PARAM_INT);
-        $consulta->bindValue(':id_elemento_b', $idTipoElemento, PDO::PARAM_INT);
-        $consulta->bindValue(':sin_equipo', self::ELEMENTO_SIN_EQUIPO, PDO::PARAM_STR);
-        $consulta->execute();
-        return (int) $consulta->fetchColumn() > 0;
-    }
-
-    /** Verifica que exista una fila con ese id en la tabla indicada (lista blanca). */
-    public function existeRegistro(string $tabla, string $columnaId, int $id): bool
-    {
-        $permitidos = [
-            'tipo_elemento' => 'id_tipo_elemento',
-            'ubicacion' => 'id_ubicacion',
-            'vehiculo' => 'id_vehiculo',
-            'tipo_vehiculo' => 'id_tipo_vehiculo',
-            'usuario' => 'id_usuario',
-        ];
-        if (($permitidos[$tabla] ?? null) !== $columnaId) {
-            throw new InvalidArgumentException('Consulta de existencia no permitida.');
-        }
-
-        $extra = $tabla === 'usuario' ? ' AND activo = TRUE' : '';
-        $consulta = $this->conexion->prepare(
-            "SELECT COUNT(*) FROM {$tabla} WHERE {$columnaId} = :id{$extra}"
-        );
-        $consulta->bindValue(':id', $id, PDO::PARAM_INT);
-        $consulta->execute();
-        return (int) $consulta->fetchColumn() > 0;
-    }
-
-    // ------------------------------------------------------------------
-    // Alta de traslado
-    // ------------------------------------------------------------------
-
-    /**
-     * Registra un traslado completo en una sola transacción:
-     *  1. paciente (se crea si la cédula es nueva; si existe, se conserva),
-     *  2. ruta (se reutiliza la del par origen/destino o se crea),
-     *  3. solicitud_traslado,
-     *  4. traslado,
-     *  5. historial_estado con el estado inicial.
-     *
-     * El estado inicial es "Vehículo Asignado" si se eligió vehículo y
-     * "Solicitado" en caso contrario.
-     *
-     * @param array $datos ci, nombre, apellido, id_tipo_elemento, id_origen,
-     *                     id_destino, hora_prevista (Y-m-d H:i:s),
-     *                     id_vehiculo|null, id_chofer|null, id_enfermero|null,
-     *                     id_usuario (quien registra)
-     * @return array ['id_traslado' => int, 'estado' => string]
-     * @throws RuntimeException si falta algún registro de catálogo.
-     */
-    public function crearTraslado(array $datos): array
-    {
-        $estadoInicial = $datos['id_vehiculo'] !== null
-            ? self::ESTADO_VEHICULO_ASIGNADO
-            : self::ESTADO_SOLICITADO;
-
-        $this->conexion->beginTransaction();
-
-        try {
-            $idCanal = $this->obtenerIdPorNombre('canal_solicitud', 'id_canal', self::CANAL_FORMULARIO);
-            $idEstado = $this->obtenerIdPorNombre('estado_traslado', 'id_estado', $estadoInicial);
-
-            // 1. Paciente: si la cédula ya existe se conservan sus datos
-            if ($this->buscarPaciente($datos['ci']) === false) {
-                $insertarPaciente = $this->conexion->prepare(
-                    'INSERT INTO paciente (ci, nombre, apellido) VALUES (:ci, :nombre, :apellido)'
-                );
-                $insertarPaciente->bindValue(':ci', $datos['ci'], PDO::PARAM_STR);
-                $insertarPaciente->bindValue(':nombre', $datos['nombre'], PDO::PARAM_STR);
-                $insertarPaciente->bindValue(':apellido', $datos['apellido'], PDO::PARAM_STR);
-                $insertarPaciente->execute();
-            }
-
-            // 2. Ruta: una por cada par origen/destino
-            $idRuta = $this->obtenerOCrearRuta((int) $datos['id_origen'], (int) $datos['id_destino']);
-
-            // 3. Solicitud
-            $insertarSolicitud = $this->conexion->prepare(
-                'INSERT INTO solicitud_traslado
-                    (ci_paciente, id_tipo_elemento, id_origen, id_destino, id_canal,
-                     id_usuario_solicita, estado_solicitud)
-                 VALUES (:ci, :id_tipo_elemento, :id_origen, :id_destino, :id_canal,
-                         :id_usuario, :estado)'
-            );
-            $insertarSolicitud->bindValue(':ci', $datos['ci'], PDO::PARAM_STR);
-            $insertarSolicitud->bindValue(':id_tipo_elemento', (int) $datos['id_tipo_elemento'], PDO::PARAM_INT);
-            $insertarSolicitud->bindValue(':id_origen', (int) $datos['id_origen'], PDO::PARAM_INT);
-            $insertarSolicitud->bindValue(':id_destino', (int) $datos['id_destino'], PDO::PARAM_INT);
-            $insertarSolicitud->bindValue(':id_canal', $idCanal, PDO::PARAM_INT);
-            $insertarSolicitud->bindValue(':id_usuario', (int) $datos['id_usuario'], PDO::PARAM_INT);
-            $insertarSolicitud->bindValue(':estado', $estadoInicial, PDO::PARAM_STR);
-            $insertarSolicitud->execute();
-            $idSolicitud = (int) $this->conexion->lastInsertId();
-
-            // 4. Traslado
-            $insertarTraslado = $this->conexion->prepare(
-                'INSERT INTO traslado
-                    (id_solicitud, id_vehiculo, id_chofer, id_enfermero, id_ruta, hora_prevista)
-                 VALUES (:id_solicitud, :id_vehiculo, :id_chofer, :id_enfermero, :id_ruta, :hora_prevista)'
-            );
-            $insertarTraslado->bindValue(':id_solicitud', $idSolicitud, PDO::PARAM_INT);
-            $insertarTraslado->bindValue(':id_vehiculo', $datos['id_vehiculo'], $datos['id_vehiculo'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $insertarTraslado->bindValue(':id_chofer', $datos['id_chofer'], $datos['id_chofer'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $insertarTraslado->bindValue(':id_enfermero', $datos['id_enfermero'], $datos['id_enfermero'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $insertarTraslado->bindValue(':id_ruta', $idRuta, PDO::PARAM_INT);
-            $insertarTraslado->bindValue(':hora_prevista', $datos['hora_prevista'], PDO::PARAM_STR);
-            $insertarTraslado->execute();
-            $idTraslado = (int) $this->conexion->lastInsertId();
-
-            // 5. Historial: primer estado y quién lo registró
-            $insertarHistorial = $this->conexion->prepare(
-                'INSERT INTO historial_estado (id_traslado, id_estado, id_usuario)
-                 VALUES (:id_traslado, :id_estado, :id_usuario)'
-            );
-            $insertarHistorial->bindValue(':id_traslado', $idTraslado, PDO::PARAM_INT);
-            $insertarHistorial->bindValue(':id_estado', $idEstado, PDO::PARAM_INT);
-            $insertarHistorial->bindValue(':id_usuario', (int) $datos['id_usuario'], PDO::PARAM_INT);
-            $insertarHistorial->execute();
-
-            $this->conexion->commit();
-
-            return ['id_traslado' => $idTraslado, 'estado' => $estadoInicial];
-        } catch (Throwable $error) {
-            $this->conexion->rollBack();
-            throw $error;
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Lectura de traslados (Panel de Gestión)
-    // ------------------------------------------------------------------
-
-    /** Consulta base: un traslado con paciente, ruta, vehículo, personal y estado actual. */
-    private function consultaTraslados(): string
-    {
-        return "SELECT t.id_traslado, t.id_solicitud, t.id_vehiculo, t.id_chofer, t.id_enfermero,
-                       t.hora_prevista, t.hora_real, t.hora_retorno,
-                       s.ci_paciente, s.id_tipo_elemento, s.id_origen, s.id_destino,
-                       p.nombre AS paciente_nombre, p.apellido AS paciente_apellido,
-                       te.nombre AS elemento,
-                       uo.nombre AS origen, ud.nombre AS destino,
-                       v.matricula, tv.nombre AS tipo_vehiculo,
-                       uc.nombre AS chofer_nombre, uc.apellido AS chofer_apellido,
-                       ue.nombre AS enfermero_nombre, ue.apellido AS enfermero_apellido,
-                       " . self::SQL_ESTADO_ACTUAL . " AS estado
-                FROM traslado t
-                INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud
-                INNER JOIN paciente p ON p.ci = s.ci_paciente
-                INNER JOIN tipo_elemento te ON te.id_tipo_elemento = s.id_tipo_elemento
-                INNER JOIN ubicacion uo ON uo.id_ubicacion = s.id_origen
-                INNER JOIN ubicacion ud ON ud.id_ubicacion = s.id_destino
-                LEFT JOIN vehiculo v ON v.id_vehiculo = t.id_vehiculo
-                LEFT JOIN tipo_vehiculo tv ON tv.id_tipo_vehiculo = v.id_tipo_vehiculo
-                LEFT JOIN usuario uc ON uc.id_usuario = t.id_chofer
-                LEFT JOIN usuario ue ON ue.id_usuario = t.id_enfermero";
-    }
-
-    /** Todos los traslados (más recientes primero), con su estado actual. */
-    public function listarTraslados(): array
-    {
-        $consulta = $this->conexion->prepare($this->consultaTraslados() . ' ORDER BY t.id_traslado DESC');
-        $consulta->execute();
-        return $consulta->fetchAll();
-    }
-
-    /** Un traslado por id. Con $bloquear = true lo bloquea hasta terminar la transacción (MySQL). */
-    public function buscarTraslado(int $idTraslado, bool $bloquear = false): array|false
-    {
-        $sql = $this->consultaTraslados() . ' WHERE t.id_traslado = :id';
-        if ($bloquear && $this->conexion->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
-            $sql .= ' FOR UPDATE';
-        }
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindValue(':id', $idTraslado, PDO::PARAM_INT);
-        $consulta->execute();
-        return $consulta->fetch();
-    }
-
-    /** Nombres de los estados a los que se puede pasar desde $estadoActual (sin Cancelado). */
-    public function obtenerTransiciones(string $estadoActual): array
-    {
-        return self::TRANSICIONES[$estadoActual] ?? [];
-    }
-
-    /** Nombres de todos los estados, en orden de flujo. */
-    public function obtenerEstados(): array
-    {
-        $consulta = $this->conexion->prepare('SELECT nombre FROM estado_traslado ORDER BY id_estado');
-        $consulta->execute();
-        return $consulta->fetchAll(PDO::FETCH_COLUMN);
-    }
-
-    /** Cantidad de vehículos de la flota. */
-    public function contarVehiculos(): int
-    {
-        $consulta = $this->conexion->prepare('SELECT COUNT(*) FROM vehiculo');
-        $consulta->execute();
-        return (int) $consulta->fetchColumn();
-    }
-
-    /**
-     * Números de las tarjetas del panel, calculados a partir de la lista de traslados:
-     *  - total (sin cancelados) y cancelados,
-     *  - vehículos ocupados/disponibles (asignados a traslados con vehículo asignado o en tránsito),
-     *  - choferes con traslados en curso,
-     *  - solicitudes pendientes de asignación (estado Solicitado).
-     */
-    public function obtenerResumen(array $traslados, int $totalVehiculos): array
-    {
-        $total = $cancelados = $pendientes = 0;
-        $vehiculosOcupados = [];
-        $choferesActivos = [];
-
-        foreach ($traslados as $traslado) {
-            $estado = $traslado['estado'];
-            if ($estado === self::ESTADO_CANCELADO) {
-                $cancelados++;
-                continue;
-            }
-            $total++;
-            if ($estado === self::ESTADO_SOLICITADO) {
-                $pendientes++;
-            }
-            if ($estado === self::ESTADO_VEHICULO_ASIGNADO || $estado === self::ESTADO_EN_TRANSITO) {
-                if ($traslado['id_vehiculo'] !== null) {
-                    $vehiculosOcupados[(int) $traslado['id_vehiculo']] = true;
-                }
-                if ($traslado['id_chofer'] !== null) {
-                    $choferesActivos[(int) $traslado['id_chofer']] = true;
-                }
-            }
-        }
-
-        return [
-            'total' => $total,
-            'cancelados' => $cancelados,
-            'pendientes' => $pendientes,
-            'vehiculos_total' => $totalVehiculos,
-            'vehiculos_disponibles' => max(0, $totalVehiculos - count($vehiculosOcupados)),
-            'choferes_activos' => count($choferesActivos),
-        ];
-    }
-
-    // ------------------------------------------------------------------
-    // Actualizar, cancelar y reactivar
-    // ------------------------------------------------------------------
-
-    /**
-     * Edita un traslado: fecha prevista, vehículo, chofer, acompañante y estado.
-     * Todo en una transacción; si cambia el estado se registra en historial_estado.
-     *
-     * @param array $datos hora_prevista (Y-m-d H:i:s), id_vehiculo|null, id_chofer|null,
-     *                     id_enfermero|null, estado|null (estado al que se quiere pasar)
-     * @return array ['estado' => string, 'cambio_estado' => bool]
-     * @throws ReglaDeNegocioException si el cambio no cumple las reglas.
-     */
-    public function actualizarTraslado(int $idTraslado, array $datos, int $idUsuario): array
-    {
-        return $this->enTransaccion(function () use ($idTraslado, $datos, $idUsuario): array {
-            $actual = $this->buscarTrasladoOFalla($idTraslado);
-
-            if (in_array($actual['estado'], self::ESTADOS_FINALES, true)) {
-                throw new ReglaDeNegocioException(
-                    "No se puede modificar un traslado en estado {$actual['estado']}."
-                );
-            }
-
-            $idVehiculo = $datos['id_vehiculo'];
-            $idChofer = $datos['id_chofer'];
-
-            if ($idVehiculo !== null
-                && !$this->esVehiculoCompatible($idVehiculo, (int) $actual['id_tipo_elemento'])) {
-                throw new ReglaDeNegocioException('El vehículo seleccionado no es compatible con el elemento a trasladar.');
-            }
-
-            $nuevoEstado = $this->resolverEstado($actual['estado'], $datos['estado'] ?? null, $idVehiculo, $idChofer);
-
-            if ($nuevoEstado === self::ESTADO_EN_TRANSITO) {
-                $this->verificarSinConflictoEnTransito($idTraslado, $idVehiculo, $idChofer);
-            }
-
-            $ahora = date('Y-m-d H:i:s');
-            $sql = 'UPDATE traslado
-                    SET hora_prevista = :hora_prevista, id_vehiculo = :id_vehiculo,
-                        id_chofer = :id_chofer, id_enfermero = :id_enfermero';
-            if ($nuevoEstado === self::ESTADO_EN_TRANSITO) {
-                $sql .= ', hora_real = COALESCE(hora_real, :ahora)';
-            } elseif ($nuevoEstado === self::ESTADO_COMPLETADO) {
-                $sql .= ', hora_retorno = :ahora';
-            }
-            $sql .= ' WHERE id_traslado = :id_traslado';
-
-            $consulta = $this->conexion->prepare($sql);
-            $consulta->bindValue(':hora_prevista', $datos['hora_prevista'], PDO::PARAM_STR);
-            $consulta->bindValue(':id_vehiculo', $idVehiculo, $idVehiculo === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $consulta->bindValue(':id_chofer', $idChofer, $idChofer === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $consulta->bindValue(':id_enfermero', $datos['id_enfermero'], $datos['id_enfermero'] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $consulta->bindValue(':id_traslado', $idTraslado, PDO::PARAM_INT);
-            if ($nuevoEstado === self::ESTADO_EN_TRANSITO || $nuevoEstado === self::ESTADO_COMPLETADO) {
-                $consulta->bindValue(':ahora', $ahora, PDO::PARAM_STR);
-            }
-            $consulta->execute();
-
-            $cambio = $nuevoEstado !== $actual['estado'];
-            if ($cambio) {
-                $this->registrarEstado($idTraslado, (int) $actual['id_solicitud'], $nuevoEstado, $idUsuario);
-            }
-
-            return ['estado' => $nuevoEstado, 'cambio_estado' => $cambio];
-        });
-    }
-
-    /** Cancelación (borrado lógico): el traslado pasa al estado "Cancelado". */
-    public function cancelarTraslado(int $idTraslado, int $idUsuario): void
-    {
-        $this->enTransaccion(function () use ($idTraslado, $idUsuario): void {
-            $actual = $this->buscarTrasladoOFalla($idTraslado);
-
-            if (in_array($actual['estado'], self::ESTADOS_FINALES, true)) {
-                throw new ReglaDeNegocioException(
-                    "El traslado ya está en estado {$actual['estado']} y no puede cancelarse."
-                );
-            }
-            $this->registrarEstado($idTraslado, (int) $actual['id_solicitud'], self::ESTADO_CANCELADO, $idUsuario);
-        });
-    }
-
-    /**
-     * Reactiva un traslado cancelado: vuelve a "Vehículo Asignado" si conserva
-     * vehículo, o a "Solicitado" si no. Se limpian las horas real y de retorno.
-     */
-    public function reactivarTraslado(int $idTraslado, int $idUsuario): string
-    {
-        return $this->enTransaccion(function () use ($idTraslado, $idUsuario): string {
-            $actual = $this->buscarTrasladoOFalla($idTraslado);
-
-            if ($actual['estado'] !== self::ESTADO_CANCELADO) {
-                throw new ReglaDeNegocioException('Solo se pueden reactivar traslados cancelados.');
-            }
-
-            $nuevoEstado = $actual['id_vehiculo'] !== null
-                ? self::ESTADO_VEHICULO_ASIGNADO
-                : self::ESTADO_SOLICITADO;
-
-            $limpiar = $this->conexion->prepare(
-                'UPDATE traslado SET hora_real = NULL, hora_retorno = NULL WHERE id_traslado = :id'
-            );
-            $limpiar->bindValue(':id', $idTraslado, PDO::PARAM_INT);
-            $limpiar->execute();
-
-            $this->registrarEstado($idTraslado, (int) $actual['id_solicitud'], $nuevoEstado, $idUsuario);
-            return $nuevoEstado;
-        });
-    }
-
-    // ------------------------------------------------------------------
-    // Auxiliares privados
-    // ------------------------------------------------------------------
-
-    /** Ejecuta $operacion dentro de una transacción: confirma si termina bien, revierte si falla. */
-    private function enTransaccion(callable $operacion): mixed
-    {
-        $this->conexion->beginTransaction();
-        try {
-            $resultado = $operacion();
-            $this->conexion->commit();
-            return $resultado;
-        } catch (Throwable $error) {
-            $this->conexion->rollBack();
-            throw $error;
-        }
-    }
-
-    private function buscarTrasladoOFalla(int $idTraslado): array
-    {
-        $traslado = $this->buscarTraslado($idTraslado, true);
-        if ($traslado === false) {
+        $c->execute([':t' => $idTraslado]);
+        $t = $c->fetch();
+        if ($t === false) {
             throw new ReglaDeNegocioException('El traslado no existe.');
         }
-        return $traslado;
+        return $t;
     }
 
-    /**
-     * Decide el estado resultante de una edición.
-     * Sin estado solicitado: se ajusta solo (asignar vehículo => Vehículo Asignado,
-     * quitarlo => Solicitado). Con estado solicitado: debe ser una transición válida.
-     */
-    private function resolverEstado(string $actual, ?string $solicitado, ?int $idVehiculo, ?int $idChofer): string
+    /** Datos mínimos de un traslado para verificar alcance (sin bloquear). */
+    public function datosAlcance(int $idTraslado): array|false
     {
-        if ($solicitado === null || $solicitado === '' || $solicitado === $actual) {
-            if ($actual === self::ESTADO_SOLICITADO && $idVehiculo !== null) {
-                return self::ESTADO_VEHICULO_ASIGNADO;
-            }
-            if ($actual === self::ESTADO_VEHICULO_ASIGNADO && $idVehiculo === null) {
-                return self::ESTADO_SOLICITADO;
-            }
-            if ($actual === self::ESTADO_EN_TRANSITO && ($idVehiculo === null || $idChofer === null)) {
-                throw new ReglaDeNegocioException('Un traslado En Tránsito necesita vehículo y chofer.');
-            }
-            return $actual;
-        }
-
-        if (!in_array($solicitado, self::TRANSICIONES[$actual] ?? [], true)) {
-            throw new ReglaDeNegocioException("No se puede pasar de «{$actual}» a «{$solicitado}».");
-        }
-
-        switch ($solicitado) {
-            case self::ESTADO_VEHICULO_ASIGNADO:
-                if ($idVehiculo === null) {
-                    throw new ReglaDeNegocioException('Para asignar el vehículo debe elegir uno.');
-                }
-                break;
-            case self::ESTADO_SOLICITADO:
-                if ($idVehiculo !== null) {
-                    throw new ReglaDeNegocioException('Para volver a «Solicitado» quite el vehículo asignado.');
-                }
-                break;
-            case self::ESTADO_EN_TRANSITO:
-            case self::ESTADO_COMPLETADO:
-                if ($idVehiculo === null || $idChofer === null) {
-                    throw new ReglaDeNegocioException("Para pasar a «{$solicitado}» el traslado necesita vehículo y chofer.");
-                }
-                break;
-        }
-        return $solicitado;
-    }
-
-    /** Un vehículo o chofer no puede estar en dos traslados "En Tránsito" a la vez. */
-    private function verificarSinConflictoEnTransito(int $idTraslado, ?int $idVehiculo, ?int $idChofer): void
-    {
-        $verificaciones = [
-            ['t.id_vehiculo', $idVehiculo, 'El vehículo ya está en otro traslado En Tránsito.'],
-            ['t.id_chofer', $idChofer, 'El chofer ya está en otro traslado En Tránsito.'],
-        ];
-
-        foreach ($verificaciones as [$columna, $valor, $mensaje]) {
-            if ($valor === null) {
-                continue;
-            }
-            $consulta = $this->conexion->prepare(
-                "SELECT COUNT(*) FROM traslado t
-                 WHERE t.id_traslado <> :id_traslado AND {$columna} = :valor
-                   AND " . self::SQL_ESTADO_ACTUAL . " = :estado"
-            );
-            $consulta->bindValue(':id_traslado', $idTraslado, PDO::PARAM_INT);
-            $consulta->bindValue(':valor', $valor, PDO::PARAM_INT);
-            $consulta->bindValue(':estado', self::ESTADO_EN_TRANSITO, PDO::PARAM_STR);
-            $consulta->execute();
-            if ((int) $consulta->fetchColumn() > 0) {
-                throw new ReglaDeNegocioException($mensaje);
-            }
-        }
-    }
-
-    /** Registra un nuevo estado: historial_estado + estado_solicitud de la solicitud. */
-    private function registrarEstado(int $idTraslado, int $idSolicitud, string $nombreEstado, int $idUsuario): void
-    {
-        $idEstado = $this->obtenerIdPorNombre('estado_traslado', 'id_estado', $nombreEstado);
-
-        $historial = $this->conexion->prepare(
-            'INSERT INTO historial_estado (id_traslado, id_estado, id_usuario)
-             VALUES (:id_traslado, :id_estado, :id_usuario)'
+        $c = $this->pdo->prepare(
+            'SELECT t.id_traslado, t.id_chofer, t.id_enfermero, s.id_usuario_solicita, s.id_area_solicitante
+               FROM traslado t INNER JOIN solicitud_traslado s ON s.id_solicitud = t.id_solicitud WHERE t.id_traslado = :t'
         );
-        $historial->bindValue(':id_traslado', $idTraslado, PDO::PARAM_INT);
-        $historial->bindValue(':id_estado', $idEstado, PDO::PARAM_INT);
-        $historial->bindValue(':id_usuario', $idUsuario, PDO::PARAM_INT);
-        $historial->execute();
-
-        $solicitud = $this->conexion->prepare(
-            'UPDATE solicitud_traslado SET estado_solicitud = :estado WHERE id_solicitud = :id_solicitud'
-        );
-        $solicitud->bindValue(':estado', $nombreEstado, PDO::PARAM_STR);
-        $solicitud->bindValue(':id_solicitud', $idSolicitud, PDO::PARAM_INT);
-        $solicitud->execute();
+        $c->execute([':t' => $idTraslado]);
+        return $c->fetch();
     }
 
-    /**
-     * Devuelve el id de un registro de catálogo buscándolo por nombre.
-     * $tabla y $columnaId son siempre constantes internas, nunca datos del usuario.
-     */
-    private function obtenerIdPorNombre(string $tabla, string $columnaId, string $nombre): int
+    private function idEstado(string $codigo): int
     {
-        $consulta = $this->conexion->prepare("SELECT {$columnaId} FROM {$tabla} WHERE nombre = :nombre");
-        $consulta->bindValue(':nombre', $nombre, PDO::PARAM_STR);
-        $consulta->execute();
-        $id = $consulta->fetchColumn();
-
+        $c = $this->pdo->prepare('SELECT id_estado FROM estado_traslado WHERE codigo = :c');
+        $c->execute([':c' => $codigo]);
+        $id = $c->fetchColumn();
         if ($id === false) {
-            throw new RuntimeException(
-                "Falta el registro '{$nombre}' en {$tabla}. Ejecute el script database/modulo-ambulancias/01-preparar-traslados.sql."
-            );
+            throw new RuntimeException("Falta el estado de traslado $codigo.");
         }
         return (int) $id;
     }
 
-    /** Reutiliza la ruta del par origen/destino o la crea si no existe. */
-    private function obtenerOCrearRuta(int $idOrigen, int $idDestino): int
+    private function cambiarEstado(array $t, string $nuevo, int $idUsuario, ?string $obs): void
     {
-        $buscar = $this->conexion->prepare(
-            'SELECT id_ruta FROM ruta WHERE id_origen = :origen AND id_destino = :destino'
-        );
-        $buscar->bindValue(':origen', $idOrigen, PDO::PARAM_INT);
-        $buscar->bindValue(':destino', $idDestino, PDO::PARAM_INT);
-        $buscar->execute();
-        $idRuta = $buscar->fetchColumn();
+        $this->pdo->prepare('UPDATE traslado SET id_estado_actual = :e WHERE id_traslado = :t')->execute([':e' => $this->idEstado($nuevo), ':t' => (int) $t['id_traslado']]);
+        $this->solicitudes->registrarHistorial((int) $t['id_solicitud'], (int) $t['id_traslado'], $t['estado_codigo'], null, $nuevo, $idUsuario, $obs);
+    }
 
-        if ($idRuta !== false) {
-            return (int) $idRuta;
+    // ------------------------------------------------------------------
+    // Asignación
+    // ------------------------------------------------------------------
+
+    /**
+     * Asigna (o reasigna) unidad, chofer y acompañante para una franja.
+     * @return array{estado:string}
+     */
+    public function asignar(int $idTraslado, int $idVehiculo, int $idChofer, ?int $idAcompanante, DateTimeImmutable $inicio, DateTimeImmutable $fin, int $idUsuario, ?string $obs): array
+    {
+        if ($fin <= $inicio) {
+            throw new ReglaDeNegocioException('La hora de fin estimada debe ser posterior a la de inicio.');
         }
+        if (($e = Fechas::errorFranja($inicio, $fin, 72)) !== null) {
+            throw new ReglaDeNegocioException($e);
+        }
+        if ($fin->getTimestamp() - $inicio->getTimestamp() > 24 * 3600) {
+            throw new ReglaDeNegocioException('La franja de un traslado no puede superar 24 horas.');
+        }
+        if ($idAcompanante === null && Parametros::booleano('traslados.exigir_acompanante')) {
+            throw new ReglaDeNegocioException('Debe asignar un acompañante: la configuración vigente indica que el chofer no viaja solo.');
+        }
+        if ($idAcompanante !== null && $idAcompanante === $idChofer) {
+            throw new ReglaDeNegocioException('El chofer y el acompañante deben ser personas distintas.');
+        }
+        $usuarios = new UsuarioModelo();
+        foreach (array_filter([$idChofer, $idAcompanante]) as $idPersona) {
+            if (!$usuarios->tienePermisoVigente($idPersona, 'traslados.ejecucion.operar')) {
+                throw new ReglaDeNegocioException('Solo se puede asignar personal con el rol «Personal de traslado» vigente.');
+            }
+        }
+        $ini = $inicio->format('Y-m-d H:i:s');
+        $finTxt = $fin->format('Y-m-d H:i:s');
 
-        $insertar = $this->conexion->prepare(
-            'INSERT INTO ruta (id_origen, id_destino) VALUES (:origen, :destino)'
-        );
-        $insertar->bindValue(':origen', $idOrigen, PDO::PARAM_INT);
-        $insertar->bindValue(':destino', $idDestino, PDO::PARAM_INT);
-        $insertar->execute();
-        return (int) $this->conexion->lastInsertId();
+        $this->pdo->beginTransaction();
+        try {
+            $t = $this->bloquear($idTraslado);
+            if (!in_array($t['estado_codigo'], [self::POR_ASIGNAR, self::ASIGNADO], true)) {
+                throw new ReglaDeNegocioException('Solo se pueden asignar traslados «Por asignar» o reasignar los «Asignado».');
+            }
+
+            // Vehículo: mutex + verificación de agenda
+            $vehiculo = $this->flota->bloquear($idVehiculo);
+            $this->flota->verificarDisponible($vehiculo, $ini, $finTxt, $t['id_tipo_elemento'] === null ? null : (int) $t['id_tipo_elemento'], $idTraslado);
+
+            // Personal: bloqueo en orden de id y verificación de superposición
+            $personas = array_values(array_unique(array_filter([$idChofer, $idAcompanante])));
+            sort($personas);
+            foreach ($personas as $idPersona) {
+                $this->pdo->prepare('SELECT id_usuario FROM usuario WHERE id_usuario = :u AND activo = 1 FOR UPDATE')->execute([':u' => $idPersona]);
+                $choque = $this->pdo->prepare(
+                    "SELECT t.id_traslado FROM traslado t INNER JOIN estado_traslado e ON e.id_estado = t.id_estado_actual
+                      WHERE e.codigo IN ('ASIGNADO','EN_CURSO') AND t.id_traslado <> :x
+                        AND (t.id_chofer = :p1 OR t.id_enfermero = :p2)
+                        AND t.hora_prevista < :fin AND t.hora_fin_estimada > :ini LIMIT 1 FOR SHARE"
+                );
+                $choque->execute([':x' => $idTraslado, ':p1' => $idPersona, ':p2' => $idPersona, ':fin' => $finTxt, ':ini' => $ini]);
+                if (($otro = $choque->fetchColumn()) !== false) {
+                    $nombre = $this->pdo->prepare("SELECT CONCAT(nombre, ' ', apellido) FROM usuario WHERE id_usuario = :u");
+                    $nombre->execute([':u' => $idPersona]);
+                    throw new ReglaDeNegocioException(sprintf('%s ya tiene asignado %s en esa franja horaria.', $nombre->fetchColumn(), self::codigo((int) $otro)));
+                }
+            }
+
+            $antes = ['id_vehiculo' => $t['id_vehiculo'], 'id_chofer' => $t['id_chofer'], 'id_enfermero' => $t['id_enfermero'], 'hora_prevista' => $t['hora_prevista'], 'hora_fin_estimada' => $t['hora_fin_estimada']];
+
+            $this->pdo->prepare("UPDATE reserva_vehiculo SET estado = 'liberada', liberado_por = :u, fecha_liberacion = NOW() WHERE id_traslado = :t AND estado = 'activa'")
+                ->execute([':u' => $idUsuario, ':t' => $idTraslado]);
+            $this->pdo->prepare("INSERT INTO reserva_vehiculo (id_vehiculo, id_traslado, inicio, fin, estado, creado_por) VALUES (:v, :t, :i, :f, 'activa', :u)")
+                ->execute([':v' => $idVehiculo, ':t' => $idTraslado, ':i' => $ini, ':f' => $finTxt, ':u' => $idUsuario]);
+            $this->pdo->prepare(
+                'UPDATE traslado SET id_vehiculo = :v, id_chofer = :c, id_enfermero = :a, hora_prevista = :i, hora_fin_estimada = :f,
+                        observaciones = COALESCE(:o, observaciones) WHERE id_traslado = :t'
+            )->execute([':v' => $idVehiculo, ':c' => $idChofer, ':a' => $idAcompanante, ':i' => $ini, ':f' => $finTxt, ':o' => $obs, ':t' => $idTraslado]);
+
+            $texto = sprintf('Unidad %s, franja %s–%s', $vehiculo['matricula'], $inicio->format('d/m H:i'), $fin->format('H:i'));
+            if ($t['estado_codigo'] === self::POR_ASIGNAR) {
+                $this->cambiarEstado($t, self::ASIGNADO, $idUsuario, $texto . ($obs ? ". $obs" : ''));
+            } else {
+                $this->solicitudes->registrarHistorial((int) $t['id_solicitud'], $idTraslado, self::ASIGNADO, null, self::ASIGNADO, $idUsuario, 'Reasignación: ' . $texto . ($obs ? ". $obs" : ''));
+            }
+            $this->flota->registrarHistorialUso($idVehiculo, 'Reservada para ' . self::codigo($idTraslado) . ' (' . $inicio->format('d/m H:i') . '–' . $fin->format('H:i') . ')', $idUsuario);
+            Auditoria::registrar('traslado.asignar', 'traslado', $idTraslado, $antes, [
+                'id_vehiculo' => $idVehiculo, 'id_chofer' => $idChofer, 'id_enfermero' => $idAcompanante, 'hora_prevista' => $ini, 'hora_fin_estimada' => $finTxt,
+            ], $obs);
+            $this->pdo->commit();
+            return ['estado' => self::ASIGNADO];
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Quita la asignación: vuelve a "Por asignar" y libera la reserva. */
+    public function desasignar(int $idTraslado, int $idUsuario, string $motivo): void
+    {
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo) < 3) {
+            throw new ReglaDeNegocioException('Indique el motivo.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $t = $this->bloquear($idTraslado);
+            if ($t['estado_codigo'] !== self::ASIGNADO) {
+                throw new ReglaDeNegocioException('Solo se puede quitar la asignación de un traslado «Asignado».');
+            }
+            $this->pdo->prepare("UPDATE reserva_vehiculo SET estado = 'liberada', liberado_por = :u, fecha_liberacion = NOW() WHERE id_traslado = :t AND estado = 'activa'")
+                ->execute([':u' => $idUsuario, ':t' => $idTraslado]);
+            $this->pdo->prepare('UPDATE traslado SET id_vehiculo = NULL, id_chofer = NULL, id_enfermero = NULL WHERE id_traslado = :t')->execute([':t' => $idTraslado]);
+            $this->cambiarEstado($t, self::POR_ASIGNAR, $idUsuario, 'Asignación liberada: ' . $motivo);
+            Auditoria::registrar('traslado.desasignar', 'traslado', $idTraslado, ['id_vehiculo' => $t['id_vehiculo'], 'id_chofer' => $t['id_chofer'], 'id_enfermero' => $t['id_enfermero']], null, $motivo);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Ejecución
+    // ------------------------------------------------------------------
+
+    /** Inicia el traslado. Si $soloPropio, el usuario debe ser chofer o acompañante asignado. */
+    public function iniciar(int $idTraslado, int $idUsuario, bool $soloPropio): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $t = $this->bloquear($idTraslado);
+            $this->verificarPersonal($t, $idUsuario, $soloPropio);
+            if ($t['estado_codigo'] !== self::ASIGNADO) {
+                throw new ReglaDeNegocioException('Solo se puede iniciar un traslado «Asignado».');
+            }
+            $this->pdo->prepare('UPDATE traslado SET hora_real = NOW() WHERE id_traslado = :t')->execute([':t' => $idTraslado]);
+            $this->cambiarEstado($t, self::EN_CURSO, $idUsuario, 'Traslado iniciado');
+            Auditoria::registrar('traslado.iniciar', 'traslado', $idTraslado, ['estado' => self::ASIGNADO], ['estado' => self::EN_CURSO]);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Finaliza el traslado y registra la entrega.
+     * La entrega (quién recibe) es OBLIGATORIA si hay documentación confidencial o el tipo es Documentación.
+     */
+    public function finalizar(int $idTraslado, int $idUsuario, bool $soloPropio, array $entrega): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $t = $this->bloquear($idTraslado);
+            $this->verificarPersonal($t, $idUsuario, $soloPropio);
+            if ($t['estado_codigo'] !== self::EN_CURSO) {
+                throw new ReglaDeNegocioException('Solo se puede finalizar un traslado «En curso».');
+            }
+            $receptor = trim((string) ($entrega['recibido_por_nombre'] ?? ''));
+            $exigeEntrega = (bool) $t['contiene_confidencial'] || $t['tipo_codigo'] === 'DOCUMENTACION';
+            if ($exigeEntrega && mb_strlen($receptor) < 3) {
+                throw new ReglaDeNegocioException('Este traslado requiere registrar quién recibe (nombre completo).');
+            }
+            if ($receptor !== '') {
+                $doc = preg_replace('/\D/', '', (string) ($entrega['recibido_por_documento'] ?? ''));
+                if ($doc !== '' && !preg_match('/^\d{6,8}$/', $doc)) {
+                    throw new ReglaDeNegocioException('El documento del receptor debe tener entre 6 y 8 dígitos.');
+                }
+                if ($t['contiene_confidencial'] && !isset($entrega['precinto_intacto'])) {
+                    throw new ReglaDeNegocioException('Indique si el precinto o sobre llegó intacto.');
+                }
+                $this->pdo->prepare(
+                    'INSERT INTO entrega (id_solicitud, id_traslado, entregado_por, recibido_por_nombre, recibido_por_documento, recibido_por_cargo, conforme, precinto_intacto, observacion)
+                     VALUES (:s, :t, :u, :n, :d, :c, :conf, :p, :o)'
+                )->execute([
+                    ':s' => (int) $t['id_solicitud'], ':t' => $idTraslado, ':u' => $idUsuario,
+                    ':n' => mb_substr($receptor, 0, 150), ':d' => $doc !== '' ? $doc : null,
+                    ':c' => mb_substr(trim((string) ($entrega['recibido_por_cargo'] ?? '')), 0, 150) ?: null,
+                    ':conf' => !empty($entrega['conforme']) ? 1 : 0,
+                    ':p' => isset($entrega['precinto_intacto']) ? ((int) (bool) $entrega['precinto_intacto']) : null,
+                    ':o' => mb_substr(trim((string) ($entrega['observacion'] ?? '')), 0, 500) ?: null,
+                ]);
+            }
+            $this->pdo->prepare('UPDATE traslado SET hora_retorno = NOW() WHERE id_traslado = :t')->execute([':t' => $idTraslado]);
+            $this->pdo->prepare("UPDATE reserva_vehiculo SET estado = 'cumplida', fin = GREATEST(inicio + INTERVAL 1 MINUTE, LEAST(fin, NOW())) WHERE id_traslado = :t AND estado = 'activa'")
+                ->execute([':t' => $idTraslado]);
+            $this->cambiarEstado($t, self::FINALIZADO, $idUsuario, $receptor !== '' ? 'Entregado a ' . $receptor : 'Traslado finalizado');
+            Auditoria::registrar('traslado.finalizar', 'traslado', $idTraslado, ['estado' => self::EN_CURSO], ['estado' => self::FINALIZADO, 'entrega_registrada' => $receptor !== '']);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** Cancela un traslado aprobado (no en curso ni finalizado). Libera la reserva. */
+    public function cancelar(int $idTraslado, int $idUsuario, string $motivo): void
+    {
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo) < 5) {
+            throw new ReglaDeNegocioException('Indique el motivo de la cancelación (al menos 5 caracteres).');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $t = $this->bloquear($idTraslado);
+            if (!in_array($t['estado_codigo'], [self::POR_ASIGNAR, self::ASIGNADO], true)) {
+                throw new ReglaDeNegocioException('Solo se pueden cancelar traslados «Por asignar» o «Asignado».');
+            }
+            $this->pdo->prepare("UPDATE reserva_vehiculo SET estado = 'liberada', liberado_por = :u, fecha_liberacion = NOW() WHERE id_traslado = :t AND estado = 'activa'")
+                ->execute([':u' => $idUsuario, ':t' => $idTraslado]);
+            $this->cambiarEstado($t, self::CANCELADO, $idUsuario, $motivo);
+            Auditoria::registrar('traslado.cancelar', 'traslado', $idTraslado, ['estado' => $t['estado_codigo']], ['estado' => self::CANCELADO], $motivo);
+            $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    private function verificarPersonal(array $t, int $idUsuario, bool $soloPropio): void
+    {
+        if ($soloPropio && (int) $t['id_chofer'] !== $idUsuario && (int) $t['id_enfermero'] !== $idUsuario) {
+            throw new ReglaDeNegocioException('Solo el personal asignado a este traslado puede operarlo.');
+        }
     }
 }

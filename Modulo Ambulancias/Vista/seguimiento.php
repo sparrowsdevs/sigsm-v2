@@ -1,274 +1,161 @@
 <?php
 /*
- * Acceso para cualquier usuario con sesión activa (Administrador y Usuario Básico).
- * Si no hay sesión, se lo redirige al login.
+ * Seguimiento / detalle de una solicitud y su traslado (REEMPLAZA la maqueta de V1:
+ * todos los datos salen de la base). Acceso si la solicitud está dentro del alcance
+ * de alguno de los permisos de traslados o si el usuario es parte del personal asignado.
  */
+declare(strict_types=1);
+
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
+require_once __DIR__ . '/../Modelo/SolicitudModelo.php';
+require_once __DIR__ . '/parciales.php';
 
 $auth = new AuthController();
-$auth->protegerRuta();
+$auth->protegerVista(['traslados.solicitud.ver', 'traslados.solicitud.aprobar', 'traslados.planificacion.gestionar', 'traslados.historial.ver', 'traslados.ejecucion.operar']);
+$paginaActual = 'historial';
+$tituloPagina = 'Seguimiento de traslado';
+$yo = $auth->idUsuario();
 
-$paginaActual = 'traslado-seguimiento';
+$modelo = new SolicitudModelo();
+$id = preg_match('/^[1-9]\d{0,9}$/', (string) ($_GET['id'] ?? '')) ? (int) $_GET['id'] : 0;
+$s = $id > 0 ? $modelo->buscar($id) : false;
+
+$permitido = false;
+if ($s !== false) {
+    $dueno = (int) $s['id_usuario_solicita'];
+    $area = $s['id_area_solicitante'] === null ? null : (int) $s['id_area_solicitante'];
+    foreach (['traslados.solicitud.ver', 'traslados.solicitud.aprobar', 'traslados.planificacion.gestionar', 'traslados.historial.ver'] as $perm) {
+        if (Autorizacion::dentroDeAlcance($perm, $dueno, $area)) {
+            $permitido = true;
+            break;
+        }
+    }
+    if (!$permitido && Autorizacion::puede('traslados.ejecucion.operar')) {
+        $permitido = Autorizacion::alcance('traslados.ejecucion.operar') === 'global' || (int) $s['id_chofer'] === $yo || (int) $s['id_enfermero'] === $yo;
+    }
+}
+if (!$permitido) {
+    if ($s !== false) {
+        Auditoria::registrarSeguro('acceso.denegado', 'solicitud_traslado', $id, 'Detalle fuera de alcance');
+    }
+    http_response_code(404);
+    require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
+    echo '<section class="estado-vacio-pagina"><span class="material-symbols-outlined">search_off</span><h1 class="page-title">Solicitud no disponible</h1>'
+        . '<p class="page-subtitle">La solicitud no existe o no está dentro de su alcance.</p><p><a class="btn btn-primary" href="/Servicios%20Comunes/Vista%20General/inicio.php">Volver al inicio</a></p></section>';
+    require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php';
+    exit;
+}
+
+$verConfidencial = $s['contiene_confidencial'] && Autorizacion::dentroDeAlcance('traslados.confidencial.ver', (int) $s['id_usuario_solicita'], $s['id_area_solicitante'] === null ? null : (int) $s['id_area_solicitante']);
+$confidencial = $verConfidencial ? $modelo->detalleConfidencial($id) : false;
+$historial = $modelo->historial($id);
+$entregas = $modelo->entregas($id);
+$ids = $modelo->idsUbicaciones($id);
+$origen = $modelo->ubicacionCompleta((int) $ids['id_origen']);
+$destino = $modelo->ubicacionCompleta((int) $ids['id_destino']);
+
+function direccion(array $u): string
+{
+    $partes = array_filter([$u['calle'] ? trim($u['calle'] . ' ' . $u['numero_puerta']) : null, $u['esquina'] ? 'esq. ' . $u['esquina'] : null, $u['localidad'], $u['referencia']]);
+    return implode(' · ', $partes);
+}
+
+require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <title>Seguimiento de Estado de Traslado - S.I.G.S.M.</title>
-    
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com" rel="preconnect">
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Material Symbols -->
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-    
-    <!-- Enlace al archivo CSS Puro -->
-    <link rel="stylesheet" href="assets/css/seguimiento.css">
-    <link rel="stylesheet" href="../../Servicios Comunes/Vista General/assets/css/navbar.css">
+<div class="page-header">
+    <div>
+        <a class="btn btn-outline-sm" href="javascript:history.back()"><span class="material-symbols-outlined">arrow_back</span> Volver</a>
+        <h1 class="page-title" style="margin-top:12px">Seguimiento <?= esc(SolicitudModelo::codigo($id)) ?><?= $s['id_traslado'] ? ' · ' . esc(sprintf('TR-%05d', (int) $s['id_traslado'])) : '' ?></h1>
+        <div class="chips"><?= badgeSolicitud($s['estado_codigo'], 'Solicitud: ' . $s['estado_nombre']) ?> <?= $s['traslado_codigo'] ? badgeTraslado($s['traslado_codigo'], 'Traslado: ' . $s['traslado_estado']) : '' ?></div>
+        <?= chipsSolicitud($s) ?>
+    </div>
+</div>
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<div class="form-grid">
+    <div class="col-main">
+        <section class="card">
+            <div class="card-header"><div class="card-icon"><span class="material-symbols-outlined">description</span></div><h2 class="card-title">Datos de la solicitud</h2></div>
+            <dl class="lista-datos">
+                <div><dt>Tipo</dt><dd><?= esc($s['tipo_nombre']) ?></dd></div>
+                <div><dt>Prioridad</dt><dd><span class="prioridad prioridad-<?= esc($s['prioridad_color']) ?>"><?= esc($s['prioridad_nombre']) ?></span></dd></div>
+                <div><dt>Fecha y hora solicitadas</dt><dd><?= esc(fechaCorta($s['fecha_hora_solicitada'])) ?><?= $s['con_retorno'] ? ' · con retorno' : '' ?></dd></div>
+                <div><dt>Solicitante</dt><dd><?= esc($s['solicitante']) ?> · <?= esc($s['area_nombre'] ?? 'Sin área') ?></dd></div>
+                <?php if ($s['ci_paciente']): ?>
+                    <div><dt>Paciente</dt><dd><?= esc($s['paciente_nombre'] . ' ' . $s['paciente_apellido']) ?> · CI <?= esc($s['ci_paciente']) ?></dd></div>
+                    <div><dt>Equipamiento</dt><dd><?= esc($s['elemento'] ?? '—') ?></dd></div>
+                <?php endif; ?>
+                <?php if ($s['detalle_carga']): ?><div><dt>Qué se traslada</dt><dd><?= esc($s['detalle_carga']) ?></dd></div><?php endif; ?>
+                <div><dt>Origen</dt><dd><?= esc($origen['es_institucional'] ? $origen['nombre'] : 'Dirección particular') ?><p class="texto-pequeno"><?= esc(direccion($origen)) ?></p></dd></div>
+                <div><dt>Destino</dt><dd><?= esc($destino['es_institucional'] ? $destino['nombre'] : 'Dirección particular') ?><p class="texto-pequeno"><?= esc(direccion($destino)) ?></p></dd></div>
+                <?php if ($s['observaciones']): ?><div class="span-2"><dt>Observaciones</dt><dd><?= nl2br(esc($s['observaciones'])) ?></dd></div><?php endif; ?>
+                <?php if ($s['resuelto_por'] || $s['observacion_resolucion']): ?>
+                    <div class="span-2"><dt>Resolución</dt><dd><?= esc($s['estado_nombre']) ?><?= $s['resuelto_por'] ? ' por ' . esc($s['resuelto_por']) . ' el ' . esc(fechaCorta($s['fecha_resolucion'])) : '' ?>
+                        <?php if ($s['observacion_resolucion']): ?><p class="texto-pequeno"><?= esc($s['observacion_resolucion']) ?></p><?php endif; ?></dd></div>
+                <?php elseif ($s['origen_legacy']): ?>
+                    <div class="span-2"><dt>Resolución</dt><dd>Registrada en V1, sin circuito de aprobación (no se registra aprobador).</dd></div>
+                <?php endif; ?>
+            </dl>
+        </section>
 
-</head>
-<body>
+        <?php if ($s['contiene_confidencial']): ?>
+            <section class="card">
+                <div class="card-header"><div class="card-icon"><span class="material-symbols-outlined">lock</span></div><h2 class="card-title">Documentación confidencial</h2></div>
+                <?php if ($confidencial): ?>
+                    <div class="alerta alerta-aviso"><span class="material-symbols-outlined">visibility</span><span>Su consulta de este detalle quedó registrada en la auditoría.</span></div>
+                    <dl class="lista-datos">
+                        <div class="span-2"><dt>Detalle restringido</dt><dd><?= nl2br(esc($confidencial['descripcion_restringida'])) ?></dd></div>
+                        <div><dt>Bultos / sobres</dt><dd><?= esc($confidencial['cantidad_bultos'] ?? '—') ?></dd></div>
+                        <div><dt>Precinto</dt><dd><?= esc($confidencial['identificador_precinto'] ?? '—') ?></dd></div>
+                        <div><dt>Destinatario</dt><dd><?= esc(trim(($confidencial['destinatario_nombre'] ?? '') . ' ' . ($confidencial['destinatario_cargo'] ? '(' . $confidencial['destinatario_cargo'] . ')' : '')) ?: '—') ?></dd></div>
+                    </dl>
+                <?php else: ?>
+                    <p class="page-subtitle">Este traslado incluye documentación confidencial. El detalle solo es visible para usuarios con el permiso correspondiente.</p>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
 
-    <?php require __DIR__ . '/../../Servicios Comunes/Vista General/navbar.php'; ?>
-
-    <!-- MAIN CONTENT WRAPPER -->
-    <div class="main-wrapper">
-
-        <!-- PAGE CANVAS -->
-        <main class="page-canvas">
-            
-            <div class="map-section">
-                <div id="map" style="width: 100%; height: 100%;"></div>
-            </div>
-
-            <!-- CONTENT AREA -->
-            <div class="tracking-content">
-                
-                <!-- LEFT PANEL: Main Transfer Info -->
-                <div class="tracking-main">
-                    
-                    <!-- Header Card -->
-                    <div class="card">
-                        <div class="tracking-header">
-                            <div class="header-titles">
-                                <a class="back-link" href="panel-de-gestion.php">
-                                    <span class="material-symbols-outlined text-sm">arrow_back</span> Volver a Traslados
-                                </a>
-                                <h1>Seguimiento de Estado de Traslado</h1>
-                                <div class="badges-row">
-                                    <span class="badge badge-id">TR-2023-8842</span>
-                                    <span class="badge badge-status">
-                                        <span class="material-symbols-outlined text-sm">sync</span> En Tránsito
-                                    </span>
-                                </div>
-                            </div>
-                            
-                            <!-- ETA Box -->
-                            <div class="eta-box">
-                                <h3>Llegada Estimada</h3>
-                                <div class="eta-time">
-                                    <span class="time-big">14:30</span> <span class="time-small">hrs</span>
-                                </div>
-                                <p class="eta-rem">
-                                    <span class="material-symbols-outlined text-sm">schedule</span> 18 min. restantes
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Grid de Detalles -->
-                        <div class="details-grid">
-                            <!-- Ubicaciones -->
-                            <div class="detail-block">
-                                <h3 class="block-title">Ubicaciones</h3>
-                                <div class="location-list">
-                                    <div class="location-item">
-                                        <div class="icon-circle bg-gray"><span class="material-symbols-outlined text-sm">hail</span></div>
-                                        <div class="location-text">
-                                            <p class="label">Origen</p>
-                                            <p class="title">Hospital Español</p>
-                                            <p class="subtitle">Garibaldi 1729, Montevideo</p>
-                                        </div>
-                                    </div>
-                                    <div class="location-item">
-                                        <div class="icon-circle bg-blue"><span class="material-symbols-outlined text-sm">location_on</span></div>
-                                        <div class="location-text">
-                                            <p class="label">Destino</p>
-                                            <p class="title">Hospital de Clínicas</p>
-                                            <p class="subtitle">Av. Italia s/n, Montevideo</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Info Paciente -->
-                            <div class="detail-block">
-                                <h3 class="block-title">
-                                    <span class="material-symbols-outlined text-blue text-md">person</span> Información del Paciente
-                                </h3>
-                                <div class="patient-grid">
-                                    <div>
-                                        <p class="label">Nombre</p>
-                                        <p class="title fw-normal">Carlos Rodríguez</p>
-                                    </div>
-                                    <div>
-                                        <p class="label">C.I.</p>
-                                        <p class="title fw-normal">3.456.789-0</p>
-                                    </div>
-                                    <div class="span-2">
-                                        <p class="label">Tipo de traslado</p>
-                                        <span class="badge badge-warning">Programado</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Staff Card -->
-                    <div class="card">
-                        <h3 class="block-title mb-lg">
-                            <span class="material-symbols-outlined text-blue text-md">group</span> Personal a bordo
-                        </h3>
-                        <div class="staff-grid">
-                            <div class="staff-card">
-                                <div class="icon-large bg-dark-blue"><span class="material-symbols-outlined">drive_eta</span></div>
-                                <div class="staff-info">
-                                    <p class="label">Chofer</p>
-                                    <p class="title">Roberto Gómez</p>
-                                    <button class="btn btn-dark-blue btn-sm">
-                                        <span class="material-symbols-outlined text-sm">call</span> Llamar Chofer
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="staff-card">
-                                <div class="icon-large bg-secondary-blue"><span class="material-symbols-outlined">medical_services</span></div>
-                                <div class="staff-info">
-                                    <p class="label">Enfermera</p>
-                                    <p class="title">Lucía Méndez</p>
-                                    <button class="btn btn-secondary-blue btn-sm">
-                                        <span class="material-symbols-outlined text-sm">chat</span> Mensaje
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- RIGHT PANEL: Sidebar Timeline -->
-                <div class="tracking-sidebar">
-                    <div class="card">
-                        <h3 class="block-title mb-lg">Registro de Actividad</h3>
-                        
-                        <div class="timeline">
-                            <!-- Item 1 -->
-                            <div class="timeline-item">
-                                <div class="timeline-line"></div>
-                                <div class="timeline-dot dot-success">
-                                    <span class="material-symbols-outlined text-sm fw-bold">check</span>
-                                </div>
-                                <div class="timeline-content">
-                                    <span class="time text-muted">13:45</span>
-                                    <span class="title">Solicitud Recibida</span>
-                                    <span class="desc">Procesada por sistema central</span>
-                                </div>
-                            </div>
-
-                            <!-- Item 2 -->
-                            <div class="timeline-item">
-                                <div class="timeline-line"></div>
-                                <div class="timeline-dot dot-success">
-                                    <span class="material-symbols-outlined text-sm fw-bold">check</span>
-                                </div>
-                                <div class="timeline-content">
-                                    <span class="time text-muted">13:55</span>
-                                    <span class="title">Unidad Despachada</span>
-                                    <span class="desc">Unidad 42 asignada al servicio</span>
-                                </div>
-                            </div>
-
-                            <!-- Item 3 (Current) -->
-                            <div class="timeline-item">
-                                <div class="timeline-line"></div>
-                                <div class="timeline-dot dot-current">
-                                    <div class="inner-dot animate-pulse"></div>
-                                </div>
-                                <div class="timeline-content">
-                                    <span class="time text-blue fw-bold">14:12 (Actual)</span>
-                                    <span class="title">En Tránsito</span>
-                                    <span class="desc">Circulando por zona céntrica</span>
-                                </div>
-                            </div>
-
-                            <!-- Item 4 (Pending) -->
-                            <div class="timeline-item opacity-dim">
-                                <div class="timeline-dot dot-pending"></div>
-                                <div class="timeline-content">
-                                    <span class="time text-muted">Pendiente</span>
-                                    <span class="title fw-normal">Llegada a Destino</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="timeline-footer">
-                            <button class="btn btn-gray btn-full">
-                                <span class="material-symbols-outlined text-md">history</span> Ver Historial Completo
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-        </main>
-
-        <!-- FOOTER -->
-        <footer class="app-footer">
-            <p>© 2023 Hospital de Clínicas - Sistema Integrado de Gestión de Traslados</p>
-        </footer>
+        <?php if ($s['id_traslado']): ?>
+            <section class="card">
+                <div class="card-header"><div class="card-icon"><span class="material-symbols-outlined">local_shipping</span></div><h2 class="card-title">Operación del traslado</h2></div>
+                <dl class="lista-datos">
+                    <div><dt>Franja planificada</dt><dd><?= esc(fechaCorta($s['hora_prevista'])) ?> a <?= esc($s['hora_fin_estimada'] ? date('H:i', strtotime($s['hora_fin_estimada'])) : '—') ?></dd></div>
+                    <div><dt>Unidad</dt><dd><?= esc($s['matricula'] ? (($s['identificador_interno'] ? $s['identificador_interno'] . ' · ' : '') . $s['matricula']) : 'Sin asignar') ?></dd></div>
+                    <div><dt>Chofer</dt><dd><?= esc($s['chofer'] ?? 'Sin asignar') ?></dd></div>
+                    <div><dt>Acompañante</dt><dd><?= esc($s['acompanante'] ?? 'Sin acompañante') ?></dd></div>
+                    <div><dt>Inicio real</dt><dd><?= esc(fechaCorta($s['hora_real'])) ?></dd></div>
+                    <div><dt>Finalización</dt><dd><?= esc(fechaCorta($s['hora_retorno'])) ?></dd></div>
+                </dl>
+                <?php foreach ($entregas as $e): ?>
+                    <hr class="separador">
+                    <p class="form-label">Entrega registrada</p>
+                    <p><?= esc($e['recibido_por_nombre']) ?><?= $e['recibido_por_cargo'] ? ' (' . esc($e['recibido_por_cargo']) . ')' : '' ?> · <?= esc(fechaCorta($e['fecha_hora'])) ?> · entregó <?= esc($e['entregado_por_nombre']) ?>
+                        · <?= $e['conforme'] ? 'Conforme' : 'Con observaciones' ?><?= $e['precinto_intacto'] !== null ? ' · precinto ' . ($e['precinto_intacto'] ? 'intacto' : 'dañado') : '' ?></p>
+                    <?php if ($e['observacion']): ?><p class="texto-pequeno"><?= esc($e['observacion']) ?></p><?php endif; ?>
+                <?php endforeach; ?>
+            </section>
+        <?php endif; ?>
     </div>
 
-    <script>
-        // 1. Inicializar el mapa y establecer la vista (Coordenadas de Montevideo, cerca del Clínicas)
-        const map = L.map('map', {
-            zoomControl: false // Desactivamos el control por defecto para ponerlo abajo a la derecha
-        }).setView([-34.8841, -56.1408], 14);
-
-        // Mover los controles de zoom abajo a la derecha
-        L.control.zoom({
-            position: 'bottomright'
-        }).addTo(map);
-
-        // 2. Cargar los tiles (las imágenes del mapa) desde OpenStreetMap
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
-        }).addTo(map);
-
-        // 3. Crear el marcador HTML personalizado (para mantener tu diseño original)
-        const customIcon = L.divIcon({
-            className: 'custom-leaflet-marker',
-            iconSize: [36, 36],
-            iconAnchor: [18, 18], // Punto del icono que corresponde a la coordenada
-            html: `
-                <div class="map-marker-wrapper">
-                    <div class="marker-ping"></div>
-                    <div class="marker-icon">
-                        <span class="material-symbols-outlined" style="font-size: 20px;">ambulance</span>
-                    </div>
-                    <div class="marker-tooltip">
-                        <p class="tooltip-title" style="font-size: 12px; font-weight: 700; color: #1b1c1b;">Unidad 42</p>
-                        <p class="tooltip-subtitle" style="font-size: 10px; color: #43474e;">En camino • 45 km/h</p>
+    <section class="card">
+        <div class="card-header"><div class="card-icon"><span class="material-symbols-outlined">timeline</span></div><h2 class="card-title">Registro de actividad</h2></div>
+        <div class="timeline">
+            <?php foreach ($historial as $h):
+                $codigo = $h['sol_codigo'] ?? $h['tr_codigo'];
+                $clase = match ($codigo) { 'RECHAZADA', 'CANCELADA', 'CANCELADO' => 'dot-error', 'FINALIZADO', 'APROBADA' => 'dot-success', 'PENDIENTE' => 'dot-gris', default => '' };
+                $titulo = $h['sol_nombre'] ? 'Solicitud: ' . $h['sol_nombre'] : 'Traslado: ' . $h['tr_nombre']; ?>
+                <div class="timeline-item">
+                    <div class="timeline-line"></div>
+                    <div class="timeline-dot <?= $clase ?>"><span class="material-symbols-outlined">fiber_manual_record</span></div>
+                    <div class="timeline-content">
+                        <span class="time"><?= esc(fechaCorta($h['fecha_hora'])) ?></span>
+                        <span class="title"><?= esc($titulo) ?></span>
+                        <span class="desc"><?= esc($h['usuario']) ?><?= $h['estado_anterior'] ? ' · desde ' . esc(str_replace('_', ' ', mb_strtolower($h['estado_anterior']))) : '' ?></span>
+                        <?php if ($h['observacion']): ?><span class="desc"><?= esc($h['observacion']) ?></span><?php endif; ?>
                     </div>
                 </div>
-            `
-        });
-
-        // 4. Añadir el marcador al mapa
-        L.marker([-34.8841, -56.1408], {icon: customIcon}).addTo(map);
-    </script>
-</body>
-</html>
+            <?php endforeach; ?>
+            <?php if ($historial === []): ?><p class="texto-pequeno">Sin movimientos registrados.</p><?php endif; ?>
+        </div>
+    </section>
+</div>
+<?php require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php'; ?>
