@@ -188,3 +188,27 @@ document.querySelectorAll('[data-doc]').forEach((boton) => {
         if (casilla && !casilla.disabled) { casilla.checked = d.confidencial === 1; }
     });
 });
+
+
+// 2.0.6: búsqueda en tiempo real sobre la tabla (antes el buscador no tenía comportamiento).
+// Los documentos ya están en la página (no hay paginación): se filtran las filas, con una breve espera al tipear.
+(function () {
+    const buscador = document.getElementById('buscadorDocumentos');
+    if (!buscador) { return; }
+    const normalizar = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let espera;
+    buscador.addEventListener('input', () => {
+        clearTimeout(espera);
+        espera = setTimeout(() => {
+            const q = normalizar(buscador.value.trim());
+            let visibles = 0;
+            document.querySelectorAll('#tablaDocumentos tbody tr[data-busqueda]').forEach((fila) => {
+                const ok = q === '' || normalizar(fila.dataset.busqueda).includes(q);
+                fila.hidden = !ok;
+                visibles += ok ? 1 : 0;
+            });
+            const vacio = document.getElementById('sinCoincidencias');
+            if (vacio) { vacio.hidden = visibles > 0 || document.querySelectorAll('#tablaDocumentos tbody tr[data-busqueda]').length === 0; }
+        }, 150);
+    });
+})();
