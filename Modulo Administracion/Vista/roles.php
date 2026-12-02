@@ -39,17 +39,19 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
     <span>Alcance: <span class="alc-propio">P</span> = solo lo propio · <span class="alc-area">A</span> = su área · <span class="alc-global">G</span> = todo. Si un rol se asigna «limitado a un área», sus permisos globales se reducen a esa área.<?= $edita ? ' Los cambios rigen desde el próximo movimiento de cada usuario afectado.' : ' Vista de consulta.' ?></span></div>
 
 <section class="table-section" style="margin-bottom:24px">
-    <div class="table-responsive" style="max-height:70vh">
+    <div class="table-responsive matriz-contenedor" tabindex="0" role="region" aria-label="Matriz de roles y permisos (se desplaza en ambos sentidos)">
         <table class="matriz">
-            <thead><tr><th>Permiso</th>
-                <?php foreach ($roles as $r): ?><th title="<?= esc($r['descripcion']) ?>" style="<?= $r['activo'] ? '' : 'opacity:.5' ?>"><?= esc($r['nombre_rol']) ?><br><span class="texto-pequeno"><?= (int) $r['usuarios'] ?> usuario(s)</span></th><?php endforeach; ?>
+            <thead><tr><th class="celda-fija" scope="col">Permiso</th>
+                <?php foreach ($roles as $r): ?><th scope="col" title="<?= esc($r['descripcion']) ?>" style="<?= $r['activo'] ? '' : 'opacity:.5' ?>"><?= esc($r['nombre_rol']) ?><br><span class="texto-pequeno"><?= (int) $r['usuarios'] ?> usuario(s)</span></th><?php endforeach; ?>
             </tr></thead>
             <tbody>
             <?php $modulo = null; foreach ($permisos as $p): if ($p['modulo'] !== $modulo): $modulo = $p['modulo']; ?>
-                <tr class="grupo"><td colspan="<?= count($roles) + 1 ?>"><?= esc($modulo) ?></td></tr>
+                <?php /* 2.0.6: el nombre del módulo va en su propia celda fija; antes era una celda de todo el ancho
+                         que, al desplazarse en horizontal, sacaba el texto de la vista */ ?>
+                <tr class="grupo"><th class="celda-fija" scope="rowgroup"><?= esc($modulo) ?></th><td colspan="<?= count($roles) ?>"></td></tr>
             <?php endif; ?>
                 <tr>
-                    <td title="<?= esc($p['descripcion']) ?>"><?= esc($p['nombre']) ?><br><span class="mono texto-pequeno"><?= esc($p['codigo']) ?></span></td>
+                    <th class="celda-fija" scope="row" title="<?= esc($p['descripcion']) ?>"><?= esc($p['nombre']) ?><br><span class="mono texto-pequeno"><?= esc($p['codigo']) ?></span></th>
                     <?php foreach ($roles as $r): $a = $asignado[$r['id_rol']][$p['id_permiso']] ?? ''; ?>
                         <td>
                             <?php if ($edita): ?>
