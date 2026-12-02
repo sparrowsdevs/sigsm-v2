@@ -1,266 +1,215 @@
 <?php
+/*
+ * Nueva solicitud de traslado (V2). Conserva el diseño del formulario V1
+ * (form-traslado.css: tarjetas numeradas, ruta con origen/destino y tarjeta resumen).
+ * Los campos visibles dependen del TIPO de traslado (banderas del catálogo); el servidor
+ * vuelve a validar todo. La asignación de unidad y personal ya no se hace aquí: la realiza
+ * el gestor después de aprobar.
+ */
+declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
-require_once __DIR__ . '/../Modelo/TrasladoModelo.php';
+require_once __DIR__ . '/../Modelo/SolicitudModelo.php';
 
 $auth = new AuthController();
-$auth->protegerRuta();
+$auth->protegerVista('traslados.solicitud.crear');
+$paginaActual = 'nueva-solicitud';
+$tituloPagina = 'Nueva solicitud de traslado';
+$estilosExtra = ['/Modulo%20Ambulancias/Vista/assets/css/form-traslado.css'];
+$scriptsExtra = ['/Modulo%20Ambulancias/Vista/assets/js/form-traslado.js'];
 
-$paginaActual = 'traslado-formulario';
-
-date_default_timezone_set('America/Montevideo');
-
-// Catálogos que alimentan los selects del formulario
-$trasladoModelo = new TrasladoModelo();
-$tiposElemento = $trasladoModelo->obtenerTiposElemento();
-$ubicaciones = $trasladoModelo->obtenerUbicaciones();
-$vehiculos = $trasladoModelo->obtenerVehiculos();
-$tiposVehiculo = $trasladoModelo->obtenerTiposVehiculo();
-$usuariosActivos = $trasladoModelo->obtenerUsuariosActivos();
-
-$registradoPor = trim(($_SESSION['nombre'] ?? '') . ' ' . ($_SESSION['apellido'] ?? ''));
+$modelo = new SolicitudModelo();
+$tipos = $modelo->tiposTraslado();
+$prioridades = $modelo->prioridades();
+$ubicaciones = $modelo->ubicacionesInstitucionales();
+$elementos = $modelo->tiposElemento();
+$areaUsuario = null;
+if (!empty($_SESSION['id_area'])) {
+    $c = Conexion::obtenerConexion()->prepare('SELECT nombre FROM area WHERE id_area = :a');
+    $c->execute([':a' => (int) $_SESSION['id_area']]);
+    $areaUsuario = $c->fetchColumn() ?: null;
+}
 $fechaMinima = date('Y-m-d\TH:i');
 
-/** Atajo para escapar texto antes de imprimirlo en HTML. */
-function esc(?string $texto): string
+/** Bloque de origen o destino: lugar institucional o dirección estructurada. */
+function bloqueUbicacion(string $clave, string $titulo, array $ubicaciones): void
 {
-    return htmlspecialchars((string) $texto, ENT_QUOTES, 'UTF-8');
-}
-?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="utf-8">
-    <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <title>Formulario de Alta de Traslado - S.I.G.S.M.</title>
-    
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    
-    <link rel="stylesheet" href="assets/css/form-traslado.css">
-    <link rel="stylesheet" href="../../Servicios Comunes/Vista General/assets/css/navbar.css">
-</head>
-<body>
-
-    <?php require __DIR__ . '/../../Servicios Comunes/Vista General/navbar.php'; ?>
-
-    <main class="main-wrapper">
-
-        <div class="page-container">
-            
-            <div class="page-header">
-                <div>
-                    <div class="breadcrumb">
-                        <a href="panel-de-gestion.php">Traslados</a>
-                        <span class="material-symbols-outlined" style="font-size: 16px;">chevron_right</span>
-                        <span class="active">Nuevo Traslado</span>
-                    </div>
-                    <h1 class="page-title">Formulario de Alta de Traslado</h1>
-                    <p class="page-subtitle">Complete los detalles a continuación para registrar una nueva solicitud de traslado en el sistema logístico.</p>
-                </div>
-            </div>
-
-            <div class="alerta alerta-error" id="mensajeError" role="alert" hidden></div>
-            <div class="alerta alerta-exito" id="mensajeExito" role="status" hidden>
-                <span id="textoExito"></span>
-                <a href="panel-de-gestion.php">Ir al Panel de Gestión</a>
-            </div>
-
-            <form id="transfer-form" class="form-grid" novalidate>
-                <div class="col-main">
-                    <section class="card">
-                        <div class="card-header">
-                            <div class="card-icon"><span class="material-symbols-outlined">person_add</span></div>
-                            <h2 class="card-title">1. Datos del Traslado</h2>
-                        </div>
-                        <div class="input-grid">
-                            <div class="form-group">
-                                <label class="form-label" for="ciPaciente">Cédula del paciente <span class="text-error">*</span></label>
-                                <input class="form-control" id="ciPaciente" name="ci_paciente" type="text"
-                                       inputmode="numeric" maxlength="11" autocomplete="off"
-                                       placeholder="Ej: 12345678" required>
-                                <p class="ayuda-campo" id="ayudaPaciente">Sin puntos ni guión (7 u 8 dígitos).</p>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="idTipoElemento">Elemento a trasladar <span class="text-error">*</span></label>
-                                <select class="form-control" id="idTipoElemento" name="id_tipo_elemento" required>
-                                    <option disabled selected value="">Seleccione el elemento...</option>
-                                    <?php foreach ($tiposElemento as $elemento): ?>
-                                        <option value="<?= (int) $elemento['id_tipo_elemento'] ?>"><?= esc($elemento['nombre']) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="nombrePaciente">Nombre <span class="text-error">*</span></label>
-                                <input class="form-control" id="nombrePaciente" name="nombre_paciente" type="text"
-                                       maxlength="100" autocomplete="off" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="apellidoPaciente">Apellido <span class="text-error">*</span></label>
-                                <input class="form-control" id="apellidoPaciente" name="apellido_paciente" type="text"
-                                       maxlength="100" autocomplete="off" required>
-                            </div>
-                            <div class="form-group span-2">
-                                <label class="form-label" for="horaPrevista">Fecha y hora prevista <span class="text-error">*</span></label>
-                                <input class="form-control" id="horaPrevista" name="hora_prevista" type="datetime-local"
-                                       min="<?= esc($fechaMinima) ?>" required>
-                                <p class="ayuda-campo">Solo traslados programados (no urgentes).</p>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="card">
-                        <div class="card-header">
-                            <div class="card-icon"><span class="material-symbols-outlined">route</span></div>
-                            <h2 class="card-title">2. Ruta del Traslado</h2>
-                        </div>
-                        <div class="route-container">
-                            <div class="route-line"></div>
-                            <div class="route-step">
-                                <div class="step-icon origin"><span class="material-symbols-outlined">trip_origin</span></div>
-                                <div class="route-content form-group">
-                                    <label class="form-label" for="idOrigen">Origen <span class="text-error">*</span></label>
-                                    <div class="input-group">
-                                        <select class="form-control selector-ubicacion" id="idOrigen" name="id_origen" required>
-                                            <option disabled selected value="">Seleccione ubicación de origen...</option>
-                                            <?php foreach ($ubicaciones as $ubicacion): ?>
-                                                <option value="<?= (int) $ubicacion['id_ubicacion'] ?>"><?= esc($ubicacion['nombre']) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                        <button class="btn-icon-outline btn-nueva-ubicacion" type="button" data-destino="idOrigen" title="Agregar ubicación" aria-label="Agregar ubicación de origen">
-                                            <span class="material-symbols-outlined">add_location</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="route-step">
-                                <div class="step-icon dest"><span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">location_on</span></div>
-                                <div class="route-content form-group">
-                                    <label class="form-label" for="idDestino">Destino <span class="text-error">*</span></label>
-                                    <div class="input-group">
-                                        <select class="form-control selector-ubicacion" id="idDestino" name="id_destino" required>
-                                            <option disabled selected value="">Seleccione ubicación de destino...</option>
-                                            <?php foreach ($ubicaciones as $ubicacion): ?>
-                                                <option value="<?= (int) $ubicacion['id_ubicacion'] ?>"><?= esc($ubicacion['nombre']) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                        <button class="btn-icon-outline btn-nueva-ubicacion" type="button" data-destino="idDestino" title="Agregar ubicación" aria-label="Agregar ubicación de destino">
-                                            <span class="material-symbols-outlined">add_location</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-                <div class="col-side">
-                    <section class="card">
-                        <div class="card-header">
-                            <div class="card-icon"><span class="material-symbols-outlined">assignment_ind</span></div>
-                            <h2 class="card-title">3. Asignación</h2>
-                        </div>
-                        <p class="ayuda-campo ayuda-asignacion">Opcional: también se puede asignar después desde el Panel de Gestión.</p>
-                        <div class="form-group">
-                            <label class="form-label" for="idVehiculo">Vehículo</label>
-                            <div class="input-group">
-                                <select class="form-control" id="idVehiculo" name="id_vehiculo">
-                                    <option value="">Sin asignar</option>
-                                    <?php foreach ($vehiculos as $vehiculo): ?>
-                                        <option value="<?= (int) $vehiculo['id_vehiculo'] ?>"
-                                                data-compatibles="<?= esc(implode(',', $vehiculo['elementos_compatibles'])) ?>">
-                                            <?= esc($vehiculo['matricula']) ?> (<?= esc($vehiculo['tipo']) ?>)
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <button class="btn-icon-outline" id="btnNuevoVehiculo" type="button" title="Agregar vehículo" aria-label="Agregar vehículo">
-                                    <span class="material-symbols-outlined">add</span>
-                                </button>
-                            </div>
-                            <p class="ayuda-campo" id="ayudaVehiculo"></p>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="idChofer">Chofer</label>
-                            <select class="form-control" id="idChofer" name="id_chofer">
-                                <option value="">Sin asignar</option>
-                                <?php foreach ($usuariosActivos as $usuario): ?>
-                                    <option value="<?= (int) $usuario['id_usuario'] ?>"><?= esc($usuario['apellido'] . ', ' . $usuario['nombre']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="idEnfermero">Personal acompañante</label>
-                            <select class="form-control" id="idEnfermero" name="id_enfermero">
-                                <option value="">Sin acompañante</option>
-                                <?php foreach ($usuariosActivos as $usuario): ?>
-                                    <option value="<?= (int) $usuario['id_usuario'] ?>"><?= esc($usuario['apellido'] . ', ' . $usuario['nombre']) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    </section>
-                    <section class="summary-card">
-                        <h3>Resumen</h3>
-                        <ul class="summary-list">
-                            <li><span>Estado Inicial:</span> <span class="val" id="estadoInicial">Solicitado</span></li>
-                            <li><span>Fecha de Creación:</span> <span class="val">Hoy, <?= esc(date('d/m/Y')) ?></span></li>
-                            <li><span>Registrado por:</span> <span class="val"><?= esc($registradoPor) ?></span></li>
-                        </ul>
-                        <button class="btn btn-action" id="btnRegistrar" type="submit">
-                            <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
-                            Registrar Traslado
-                        </button>
-                    </section>
-                </div>
-            </form>
+    ?>
+    <div class="route-content form-group" data-ubicacion="<?= esc($clave) ?>">
+        <span class="form-label"><?= esc($titulo) ?> <span class="text-error">*</span></span>
+        <div class="chips" role="radiogroup" aria-label="Tipo de <?= esc($clave) ?>">
+            <label class="casilla"><input type="radio" name="<?= esc($clave) ?>_modo" value="institucional" checked> Lugar del Hospital / institución</label>
+            <label class="casilla"><input type="radio" name="<?= esc($clave) ?>_modo" value="direccion"> Otra dirección</label>
         </div>
-    </main>
-
-
-    <!-- Modal: agregar una ubicación nueva (origen o destino) -->
-    <div class="modal-fondo" id="modalUbicacion" hidden>
-        <div class="modal-ventana" role="dialog" aria-modal="true" aria-labelledby="tituloModalUbicacion">
-            <h2 class="modal-titulo" id="tituloModalUbicacion">Agregar ubicación</h2>
-            <form id="formUbicacion" novalidate>
-                <div class="form-group">
-                    <label class="form-label" for="nombreUbicacion">Nombre de la ubicación</label>
-                    <input class="form-control" id="nombreUbicacion" type="text" maxlength="150"
-                           placeholder="Ej: Hospital Pasteur" autocomplete="off">
-                </div>
-                <p class="mensaje-modal" id="errorUbicacion" role="alert"></p>
-                <div class="modal-acciones">
-                    <button class="btn btn-outline" id="btnCancelarUbicacion" type="button">Cancelar</button>
-                    <button class="btn btn-action" id="btnGuardarUbicacion" type="submit">Guardar</button>
-                </div>
-            </form>
+        <div class="modo-institucional" style="margin-top:8px">
+            <select class="form-control" name="id_<?= esc($clave) ?>" id="id_<?= esc($clave) ?>" aria-label="<?= esc($titulo) ?> institucional">
+                <option value="">Seleccione…</option>
+                <?php foreach ($ubicaciones as $u): ?>
+                    <option value="<?= (int) $u['id_ubicacion'] ?>"><?= esc($u['nombre'] . ($u['calle'] ? ' — ' . $u['calle'] . ' ' . $u['numero_puerta'] : '')) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div class="modo-direccion input-grid campo-oculto" style="margin-top:8px">
+            <div class="form-group"><label class="form-label" for="<?= esc($clave) ?>_calle">Calle principal *</label><input class="form-control" id="<?= esc($clave) ?>_calle" name="<?= esc($clave) ?>_calle" maxlength="150" autocomplete="off"></div>
+            <div class="form-group"><label class="form-label" for="<?= esc($clave) ?>_numero">Número de puerta *</label><input class="form-control" id="<?= esc($clave) ?>_numero" name="<?= esc($clave) ?>_numero" maxlength="20" placeholder="Ej.: 1453 o S/N" autocomplete="off"></div>
+            <div class="form-group"><label class="form-label" for="<?= esc($clave) ?>_esquina">Esquina</label><input class="form-control" id="<?= esc($clave) ?>_esquina" name="<?= esc($clave) ?>_esquina" maxlength="150" autocomplete="off"></div>
+            <div class="form-group"><label class="form-label" for="<?= esc($clave) ?>_localidad">Localidad *</label><input class="form-control" id="<?= esc($clave) ?>_localidad" name="<?= esc($clave) ?>_localidad" maxlength="100" value="Montevideo" autocomplete="off"></div>
+            <div class="form-group span-2"><label class="form-label" for="<?= esc($clave) ?>_referencia">Referencia adicional</label><input class="form-control" id="<?= esc($clave) ?>_referencia" name="<?= esc($clave) ?>_referencia" maxlength="255" placeholder="Ej.: portón verde, apto. 3, policlínica…" autocomplete="off"></div>
         </div>
     </div>
+    <?php
+}
 
-    <!-- Modal: agregar un vehículo a la flota -->
-    <div class="modal-fondo" id="modalVehiculo" hidden>
-        <div class="modal-ventana" role="dialog" aria-modal="true" aria-labelledby="tituloModalVehiculo">
-            <h2 class="modal-titulo" id="tituloModalVehiculo">Agregar vehículo</h2>
-            <form id="formVehiculo" novalidate>
+require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
+?>
+<div class="page-header">
+    <div>
+        <div class="breadcrumb">
+            <a href="mis-solicitudes.php">Traslados</a>
+            <span class="material-symbols-outlined" style="font-size: 16px;">chevron_right</span>
+            <span class="active">Nueva solicitud</span>
+        </div>
+        <h1 class="page-title">Nueva Solicitud de Traslado</h1>
+        <p class="page-subtitle">Complete los datos. La solicitud quedará pendiente hasta que un responsable la apruebe.</p>
+    </div>
+</div>
+
+<div class="alerta alerta-error" id="mensajeError" role="alert" hidden></div>
+<div class="alerta alerta-exito" id="mensajeExito" role="status" hidden>
+    <span id="textoExito"></span>
+    <a href="mis-solicitudes.php">Ir a Mis solicitudes</a>
+</div>
+
+<form id="transfer-form" class="form-grid" novalidate>
+    <input type="hidden" name="accion" value="crear">
+    <div class="col-main">
+        <section class="card">
+            <div class="card-header">
+                <div class="card-icon"><span class="material-symbols-outlined">category</span></div>
+                <h2 class="card-title">1. ¿Qué se traslada?</h2>
+            </div>
+            <div class="input-grid">
                 <div class="form-group">
-                    <label class="form-label" for="matriculaVehiculo">Matrícula</label>
-                    <input class="form-control" id="matriculaVehiculo" type="text" maxlength="15"
-                           placeholder="Ej: SAM 1234" autocomplete="off">
+                    <label class="form-label" for="idTipoTraslado">Tipo de traslado <span class="text-error">*</span></label>
+                    <select class="form-control" id="idTipoTraslado" name="id_tipo_traslado" required>
+                        <option disabled selected value="">Seleccione el tipo…</option>
+                        <?php foreach ($tipos as $t): ?>
+                            <option value="<?= (int) $t['id_tipo_traslado'] ?>"
+                                data-paciente="<?= (int) $t['requiere_paciente'] ?>" data-equipamiento="<?= (int) $t['requiere_equipamiento'] ?>"
+                                data-carga="<?= (int) $t['requiere_descripcion_carga'] ?>" data-confidencial="<?= (int) $t['admite_confidencial'] ?>"
+                                data-descripcion="<?= esc($t['descripcion']) ?>"><?= esc($t['nombre']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p class="ayuda-campo" id="ayudaTipo"></p>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="tipoVehiculo">Tipo de vehículo</label>
-                    <select class="form-control" id="tipoVehiculo">
-                        <option disabled selected value="">Seleccione el tipo...</option>
-                        <?php foreach ($tiposVehiculo as $tipo): ?>
-                            <option value="<?= (int) $tipo['id_tipo_vehiculo'] ?>"><?= esc($tipo['nombre']) ?></option>
+                    <label class="form-label" for="idPrioridad">Prioridad <span class="text-error">*</span></label>
+                    <select class="form-control" id="idPrioridad" name="id_prioridad" required>
+                        <?php foreach ($prioridades as $i => $p): ?>
+                            <option value="<?= (int) $p['id_prioridad'] ?>"<?= $i === 0 ? ' selected' : '' ?>><?= esc($p['nombre']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p class="ayuda-campo">La prioridad orienta la revisión. No reemplaza los canales de urgencia médica.</p>
+                </div>
+
+                <div class="form-group grupo-paciente campo-oculto">
+                    <label class="form-label" for="ciPaciente">Cédula del paciente <span class="text-error">*</span></label>
+                    <input class="form-control" id="ciPaciente" name="ci_paciente" type="text" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="Ej: 12345678">
+                    <p class="ayuda-campo">Sin puntos ni guion (7 u 8 dígitos). Si ya está registrada, se conservan sus datos.</p>
+                </div>
+                <div class="form-group grupo-equipamiento campo-oculto">
+                    <label class="form-label" for="idTipoElemento">Equipamiento necesario <span class="text-error">*</span></label>
+                    <select class="form-control" id="idTipoElemento" name="id_tipo_elemento">
+                        <option disabled selected value="">Seleccione…</option>
+                        <?php foreach ($elementos as $e): ?>
+                            <option value="<?= (int) $e['id_tipo_elemento'] ?>"><?= esc($e['nombre']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <p class="mensaje-modal" id="errorVehiculo" role="alert"></p>
-                <div class="modal-acciones">
-                    <button class="btn btn-outline" id="btnCancelarVehiculo" type="button">Cancelar</button>
-                    <button class="btn btn-action" id="btnGuardarVehiculo" type="submit">Guardar</button>
+                <div class="form-group grupo-paciente campo-oculto">
+                    <label class="form-label" for="nombrePaciente">Nombre <span class="text-error">*</span></label>
+                    <input class="form-control" id="nombrePaciente" name="nombre_paciente" type="text" maxlength="100" autocomplete="off">
                 </div>
-            </form>
-        </div>
+                <div class="form-group grupo-paciente campo-oculto">
+                    <label class="form-label" for="apellidoPaciente">Apellido <span class="text-error">*</span></label>
+                    <input class="form-control" id="apellidoPaciente" name="apellido_paciente" type="text" maxlength="100" autocomplete="off">
+                </div>
+                <div class="form-group span-2 grupo-carga campo-oculto">
+                    <label class="form-label" for="detalleCarga">Descripción de lo que se traslada <span class="text-error">*</span></label>
+                    <textarea class="form-control" id="detalleCarga" name="detalle_carga" maxlength="500" placeholder="Ej.: 2 cajas de documentación, conservadora con muestras, 3 funcionarios…"></textarea>
+                </div>
+                <div class="form-group span-2 grupo-confidencial campo-oculto">
+                    <label class="casilla"><input type="checkbox" id="contieneConfidencial" name="contiene_confidencial" value="1">
+                        <span><strong>Incluye documentación confidencial.</strong> El detalle solo lo verán los usuarios autorizados y la entrega deberá registrarse.</span></label>
+                </div>
+            </div>
+            <div class="input-grid grupo-detalle-confidencial campo-oculto">
+                <div class="form-group span-2">
+                    <label class="form-label" for="confDescripcion">Detalle confidencial <span class="text-error">*</span></label>
+                    <textarea class="form-control" id="confDescripcion" name="conf_descripcion" maxlength="1000" placeholder="Descripción restringida del contenido (no incluya datos innecesarios)."></textarea>
+                </div>
+                <div class="form-group"><label class="form-label" for="confBultos">Cantidad de bultos / sobres</label><input class="form-control" id="confBultos" name="conf_bultos" type="number" min="1" max="999"></div>
+                <div class="form-group"><label class="form-label" for="confPrecinto">Identificador de precinto</label><input class="form-control" id="confPrecinto" name="conf_precinto" maxlength="80"></div>
+                <div class="form-group"><label class="form-label" for="confDestinatario">Destinatario</label><input class="form-control" id="confDestinatario" name="conf_destinatario" maxlength="150"></div>
+                <div class="form-group"><label class="form-label" for="confCargo">Cargo del destinatario</label><input class="form-control" id="confCargo" name="conf_cargo" maxlength="150"></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <div class="card-icon"><span class="material-symbols-outlined">route</span></div>
+                <h2 class="card-title">2. Origen y destino</h2>
+            </div>
+            <div class="route-container">
+                <div class="route-line"></div>
+                <div class="route-step">
+                    <div class="step-icon origin"><span class="material-symbols-outlined">trip_origin</span></div>
+                    <?php bloqueUbicacion('origen', 'Origen', $ubicaciones); ?>
+                </div>
+                <div class="route-step">
+                    <div class="step-icon dest"><span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">location_on</span></div>
+                    <?php bloqueUbicacion('destino', 'Destino', $ubicaciones); ?>
+                </div>
+            </div>
+            <label class="casilla"><input type="checkbox" name="con_retorno" value="1"> El traslado incluye retorno al origen.</label>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <div class="card-icon"><span class="material-symbols-outlined">event</span></div>
+                <h2 class="card-title">3. Fecha y observaciones</h2>
+            </div>
+            <div class="input-grid">
+                <div class="form-group">
+                    <label class="form-label" for="fechaHora">Fecha y hora solicitadas <span class="text-error">*</span></label>
+                    <input class="form-control" id="fechaHora" name="fecha_hora" type="datetime-local" <?= Fechas::atributosHora(new DateTimeImmutable($fechaMinima)) ?> required>
+                    <p class="ayuda-campo">Traslados programados. Las urgencias siguen los canales médicos habituales.</p>
+                </div>
+                <div class="form-group">
+                    <div class="alerta alerta-aviso" id="avisoFechaEspecial" role="status" hidden></div>
+                </div>
+                <div class="form-group span-2">
+                    <label class="form-label" for="observaciones">Observaciones</label>
+                    <textarea class="form-control" id="observaciones" name="observaciones" maxlength="1000"></textarea>
+                </div>
+            </div>
+        </section>
     </div>
 
-    <script src="assets/js/form-traslado.js"></script>
-</body>
-</html>
+    <div class="col-side">
+        <section class="summary-card">
+            <h3>Resumen</h3>
+            <ul class="summary-list">
+                <li><span>Estado inicial:</span> <span class="val">Pendiente de aprobación</span></li>
+                <li><span>Fecha de creación:</span> <span class="val">Hoy, <?= esc(date('d/m/Y')) ?></span></li>
+                <li><span>Solicitante:</span> <span class="val"><?= esc(trim($_SESSION['nombre'] . ' ' . $_SESSION['apellido'])) ?></span></li>
+                <li><span>Área:</span> <span class="val"><?= esc($areaUsuario ?? 'Sin área asignada') ?></span></li>
+            </ul>
+            <button class="btn btn-action" id="btnRegistrar" type="submit">
+                <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
+                Enviar solicitud
+            </button>
+        </section>
+    </div>
+</form>
+<?php require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php'; ?>
