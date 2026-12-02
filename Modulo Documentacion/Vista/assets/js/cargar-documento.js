@@ -1,3 +1,4 @@
+const CSRF_TOKEN = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
 /*
  * Lógica del CRUD de documentos: apertura/cierre de los modales de
  * creación y edición, envío vía AJAX, y confirmación de suspender/
@@ -49,6 +50,7 @@ formCreacionDocumento.addEventListener('submit', async (evento) => {
 
         const respuesta = await fetch(ENDPOINT_DOCUMENTOS, {
             method: 'POST',
+            headers: { 'X-CSRF-Token': CSRF_TOKEN },
             body: datosFormulario,
         });
 
@@ -114,6 +116,7 @@ formEdicionDocumento.addEventListener('submit', async (evento) => {
 
         const respuesta = await fetch(ENDPOINT_DOCUMENTOS, {
             method: 'POST',
+            headers: { 'X-CSRF-Token': CSRF_TOKEN },
             body: datosFormulario,
         });
 
@@ -151,6 +154,7 @@ async function confirmarCambioEstado(idDocumento, accion) {
 
         const respuesta = await fetch(ENDPOINT_DOCUMENTOS, {
             method: 'POST',
+            headers: { 'X-CSRF-Token': CSRF_TOKEN },
             body: datosFormulario,
         });
 
@@ -173,4 +177,14 @@ document.addEventListener('keydown', (evento) => {
     if (!uploadModal.classList.contains('hidden')) cerrarModalCreacion();
     if (!editModal.classList.contains('hidden')) cerrarModalEdicion();
     
+});
+
+// V2: botón de edición con datos en data-doc (evita armar código JS con texto del usuario)
+document.querySelectorAll('[data-doc]').forEach((boton) => {
+    boton.addEventListener('click', () => {
+        const d = JSON.parse(boton.dataset.doc);
+        abrirModalEdicion(d.id, d.titulo, d.descripcion, d.categoria);
+        const casilla = document.getElementById('editConfidencial');
+        if (casilla && !casilla.disabled) { casilla.checked = d.confidencial === 1; }
+    });
 });

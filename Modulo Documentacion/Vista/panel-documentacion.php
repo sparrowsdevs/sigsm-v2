@@ -1,15 +1,15 @@
 <?php
 /*
- * Acceso para cualquier usuario con sesión activa (todos los roles
- * autenticados pueden consultar los documentos).
- * Si no hay sesión, se lo redirige al login.
+ * Panel de documentación (documentos activos NO confidenciales).
+ * V2: requiere documentos.documento.ver; el código QR solo con documentos.qr.ver.
  */
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
 
 $auth = new AuthController();
-$auth->protegerRuta();
+$auth->protegerVista('documentos.documento.ver');
+$puedeQr = Autorizacion::puede('documentos.qr.ver');
 
 $paginaActual = 'documentacion';
 
@@ -29,11 +29,6 @@ foreach ($documentos as $documento) {
 }
 asort($categoriasConDocumentos);
 
-/** Atajo para escapar texto antes de imprimirlo en HTML. */
-function esc(?string $texto): string
-{
-    return htmlspecialchars((string) $texto, ENT_QUOTES, 'UTF-8');
-}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -45,7 +40,7 @@ function esc(?string $texto): string
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="assets/css/panel-documentacion.css">
+    <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.2">
     <link rel="stylesheet" href="../../Servicios Comunes/Vista General/assets/css/navbar.css">
 </head>
 <body>
@@ -59,10 +54,10 @@ function esc(?string $texto): string
             <section class="hero-section">
                 <h1 class="page-title">Panel de Documentación</h1>
 
-                <button class="btn-qr" id="btnMostrarQr" type="button">
+                <?php if ($puedeQr): ?><button class="btn-qr" id="btnMostrarQr" type="button">
                     <span class="material-symbols-outlined">qr_code_2</span>
                     Mostrar QR a los pacientes
-                </button>
+                </button><?php endif; ?>
 
                 <div class="search-wrapper">
                     <div class="search-input-group">
@@ -131,6 +126,7 @@ function esc(?string $texto): string
         </div>
     </main>
 
+    <?php if ($puedeQr): ?>
     <!-- Modal: código QR para los pacientes (solo personal con sesión iniciada) -->
     <div class="modal-overlay hidden" id="modalQr" role="dialog" aria-modal="true" aria-labelledby="tituloModalQr"
          data-url="<?= esc($urlQr) ?>">
@@ -164,6 +160,7 @@ function esc(?string $texto): string
         </div>
     </div>
 
+    <?php endif; ?>
     <script src="assets/js/qrcode.js"></script>
     <script src="assets/js/qr-pacientes.js"></script>
     <script src="assets/js/panel-documentacion.js"></script>
