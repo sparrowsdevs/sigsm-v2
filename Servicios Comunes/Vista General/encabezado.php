@@ -20,11 +20,11 @@ $estilosExtra = $estilosExtra ?? [];
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="/Modulo%20Ambulancias/Vista/assets/css/panel-gestion.css?v=2.0.5">
+    <link rel="stylesheet" href="/Modulo%20Ambulancias/Vista/assets/css/panel-gestion.css?v=2.0.6">
     <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar.css">
-    <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/componentes-v2.css?v=2.0.5">
+    <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/componentes-v2.css?v=2.0.6">
     <?php foreach ($estilosExtra as $estilo): ?>
-        <link rel="stylesheet" href="<?= esc($estilo) ?>?v=2.0.5">
+        <link rel="stylesheet" href="<?= esc($estilo) ?>?v=2.0.6">
     <?php endforeach; ?>
 </head>
 <body>
