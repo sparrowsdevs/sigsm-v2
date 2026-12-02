@@ -79,11 +79,11 @@ foreach ($def['usuarios'] as $u) {
 }
 // Delegación temporal de ejemplo: la solicitante tiene "Analista de encuestas" por 7 días
 $pdo->prepare('INSERT INTO usuario_rol (id_usuario, id_rol, vigente_hasta, otorgado_por, motivo) VALUES (:u, :r, DATE_ADD(NOW(), INTERVAL 7 DAY), :o, :m)')
-    ->execute([':u' => $ids['solicitante'], ':r' => $roles['ANALISTA_ENCUESTAS'], ':o' => $ids['admin'], ':m' => 'Delegación temporal de prueba (vence en 7 días)']);
+    ->execute([':u' => $ids['solicitante'], ':r' => $roles['ANALISTA_ENCUESTAS'], ':o' => $ids['admin'], ':m' => $demo ? 'Delegación temporal (vence en 7 días)' : 'Delegación temporal de prueba (vence en 7 días)']);
 $ok('Usuarios: ' . count($def['usuarios']) . ($demo ? ' (contraseñas individuales del archivo de credenciales)' : ' (contraseña común: ' . $def['contrasena'] . ')'));
 if ($demo) {
     // La cuenta de la línea base V1 (12345678, contraseña pública de desarrollo) NO puede quedar usable en la demo
-    $pdo->prepare("UPDATE usuario SET activo = 0, contrasena = :h, motivo_estado = 'Cuenta de la línea base V1: deshabilitada en la demostración' WHERE cedula = '12345678'")
+    $pdo->prepare("UPDATE usuario SET activo = 0, contrasena = :h, motivo_estado = 'Cuenta de la línea base V1: deshabilitada en esta instancia' WHERE cedula = '12345678'")
         ->execute([':h' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
     $ok('Cuenta heredada 12345678 deshabilitada y con contraseña aleatoria');
 }
@@ -251,7 +251,7 @@ $s6 = $crear('solicitante', ['id_tipo_traslado' => $tipos['PACIENTE'], 'ci_pacie
 $_SESSION['id_usuario'] = $ids['gestor'];
 $t6 = $sol->aprobar($s6, $ids['gestor'], null);
 $tr->asignar($t6, (int) $pdo->query("SELECT id_vehiculo FROM vehiculo WHERE matricula = 'SAM-1234'")->fetchColumn(), $ids['chofer1'], $ids['acomp1'],
-    $fecha('+1 day', 10, 0), $fecha('+1 day', 11, 30), $ids['gestor'], 'Asignación de prueba');
+    $fecha('+1 day', 10, 0), $fecha('+1 day', 11, 30), $ids['gestor'], $demo ? 'Asignación inicial' : 'Asignación de prueba');
 
 $s7 = $crear('gestora_area', ['id_tipo_traslado' => $tipos['PERSONAL'], 'detalle_carga' => '3 funcionarios a jornada de capacitación (ficticio)', 'id_prioridad' => $prio['NORMAL'],
     'fecha_hora' => new DateTimeImmutable('+10 minutes'), 'origen' => $inst('Hospital de Clínicas - Piso 8'), 'destino' => $inst('Hospital Pasteur')]);

@@ -1,9 +1,9 @@
 # S.I.G.S.M. V2 — Informe de entrega (entorno local)
 
-**Fecha:** 2 de diciembre de 2026 · **Rama git:** `v2` (sin commits: los cambios quedan en el árbol de trabajo para revisión)
+**Fecha:** 2 de diciembre de 2026 · **Rama git:** `v2` · Informe de la etapa de desarrollo local. Publicación y cierre: ver `INFORME-CIERRE-V2.md`.
 **Fuente de verdad usada:** `~/Escritorio/carpetaFer/proyecto-final-hospital-clinicas` (repo git, rama `main`, código idéntico al contenedor `sigsm-app-1`). La copia XAMPP `/opt/lampp/htdocs/…` es de septiembre (más antigua) y no se tocó.
 **Respaldo previo a cualquier cambio:** `~/sigsm-respaldos/pre-v2-20261202-002329/` (tar del repo con `.git`, volcado de la BD local `sigsm-db-1`, SHA256SUMS).
-**Producción (VPS) no fue tocada:** no se desplegó nada, ni BD, ni DNS, ni Caddy.
+**En esta etapa (desarrollo local) no se desplegó nada en el servidor.**
 
 ---
 

@@ -1,0 +1,170 @@
+# S.I.G.S.M. V2 — Informe de cierre de etapa (versión 2.0.2)
+
+**Fecha:** 2 de diciembre de 2026 · **Rama:** `v2` · **Instancia compartida:** https://v2.sigsm.xyz
+
+Este documento resume la auditoría final de calidad, las correcciones, las pruebas y la publicación.
+No contiene credenciales ni detalles de infraestructura del servidor (el repositorio es público).
+
+---
+
+## 1. Módulos revisados
+
+Inicio de sesión, Inicio, Mi cuenta, Sin permiso, Nueva solicitud, Mis solicitudes, Bandeja de aprobación,
+Planificación (gestor y personal), Seguimiento, Historial, Flota, Vehículos, Panel de documentación,
+Carga de documentos, Documentación confidencial, Encuestas (gestión y comentarios), Estadísticas,
+Usuarios, Roles y permisos, Catálogos (todas las pestañas), Auditoría, Repositorio público (QR) y Encuesta pública.
+
+Cada pantalla se recorrió con el perfil que corresponde (administrador, solicitante, gestor de traslados,
+gestor de flota, chofer, documentación, acceso confidencial y analista de encuestas).
+
+## 2. Revisión responsive
+
+**Método.** Cada pantalla se renderizó a 1920, 1366, 1024, 768, 390 y 360 px de ancho y se midió por
+script todo elemento que sobresaliera del ancho visible sin estar dentro de un contenedor con desplazamiento
+propio (las tablas anchas sí se desplazan dentro de su contenedor, que es el comportamiento buscado).
+Las páginas públicas (inicio de sesión, repositorio QR y encuesta) se midieron a 1366, 768, 390 y 360 px.
+
+| # | Problema | Dónde | Causa real | Corrección |
+|---|---|---|---|---|
+| 1 | **Desfase y desplazamiento horizontal en celulares** (el problema reportado) | Todas las pantallas con sesión, a 360 px | La barra superior (nombre + rol + «Cerrar Sesión») no podía achicarse: los bloques flex tenían `min-width: auto` y la barra medía 361 px en una pantalla de 345 px útiles; toda la página se desplazaba 16 px | Bloques con `min-width: 0`, nombre y rol con puntos suspensivos, y en celulares «Cerrar Sesión» muestra solo el ícono (el texto queda para lectores de pantalla) |
+| 2 | Botón «Ver» fuera de pantalla | Flota (agenda del día), 360–390 px | Acciones del encabezado de la tarjeta sin salto de línea | `flex-wrap` en encabezados de tarjeta |
+| 3 | Estadísticas 200 px más anchas que la pantalla | Estadísticas, 360–390 px | Elementos de grilla con `min-width: auto`: los gráficos ensanchaban la columna a 572 px | `min-width: 0` en los elementos de grilla |
+| 4 | Botones de acción cortados | Usuarios, Roles, Flota, Encuestas, Planificación a 768–1024 px | El encabezado de página pasa a fila en tablet, pero con el menú lateral fijo el espacio no alcanza y los botones no se achican | El encabezado admite salto de línea: el título ocupa el espacio flexible y las acciones bajan cuando no entran |
+| 5 | Tarjetas de documentos desbordadas | Panel de documentación a 768–1024 px | Columnas fijas (2 o 3) calculadas sobre el ancho de la **pantalla**, no del área disponible (la pantalla menos el menú) | Columnas `auto-fill` con mínimo de 280 px según el ancho real |
+
+**Resultado posterior:** 0 desbordes en las 21 pantallas con sesión × 6 anchos y en las 3 páginas públicas × 4 anchos.
+No se usó `overflow-x: hidden` en ningún caso. Los colores, tipografías, componentes y la jerarquía visual no cambiaron.
+Las hojas de estilo llevan versión (`?v=2.0.2`) para que los navegadores no usen copias viejas.
+
+## 3. Paginación en servidor
+
+| Listado | Antes | Ahora |
+|---|---|---|
+| Comentarios de los últimos 12 meses | Hasta 100 comentarios juntos | **10 por página** con total, «Página X de Y», Anterior/Siguiente, filtro por documento y (para quien modera) inclusión de ocultos; orden cronológico descendente estable |
+| Historial de traslados | Tope fijo de 1000 filas | 25 por página con conteo; la exportación CSV sigue entregando todo el filtro |
+| Mis solicitudes | Tope de 200 | 20 por página |
+| Bandeja de aprobación | Tope de 200 | 25 por página (orden estable por prioridad, fecha especial, fecha e id) |
+| Planificación | Tope de 500 | 25 por página |
+| Usuarios y Auditoría | Ya paginaban en SQL | Sin cambios |
+
+- Consulta de conteo (`COUNT(*)`) y consulta de página (`LIMIT/OFFSET`) con **los mismos filtros**; nunca se traen todos los registros a PHP ni a JavaScript.
+- El número de página se valida (solo dígitos, máximo 7) y se acota a la última página existente. Los enlaces conservan únicamente los filtros **ya validados** (una fecha manipulada en la URL no se propaga).
+- Comentarios: columna generada `tiene_comentario` e índice `idx_encuesta_comentarios (tiene_comentario, comentario_oculto, fecha_hora, id_encuesta)` (migración 0006, reversible). La página se obtiene con un **«deferred join»**: el `OFFSET` recorre solo el índice y luego se leen las 10 filas completas. Sin consultas N+1: el título del documento llega en la misma consulta.
+- Se evaluó la paginación por cursor: con este índice el «deferred join» ya da tiempos estables y conserva la navegación por número de página, más comprensible para el personal.
+
+**Prueba de volumen (datos ficticios, entorno local, MySQL 8.4):** 50.000 comentarios simulados además de los de ejemplo (50.091 con comentario).
+
+| Página | Antes del «deferred join» | Después |
+|---|---|---|
+| 1 de 5010 | 21 ms | 24 ms |
+| 2500 de 5010 | 238 ms | 34 ms |
+| 5000 de 5010 | 229 ms | 43 ms |
+| Memoria PHP adicional por página | — | ~7 KB (pico del proceso 0,6 MB) |
+
+`EXPLAIN` del conteo: acceso `range` sobre `idx_encuesta_comentarios`, «Using index» (no recorre la tabla).
+Cada respuesta HTTP trae exactamente 10 comentarios (~12 KB de HTML).
+
+## 4. Fechas y períodos
+
+Servicio único `Servicios Comunes/Configuracion/Fechas.php`, usado por las vistas (atributos `min`/`max`) y
+por el servidor (validación efectiva):
+
+| Uso | Mínimo | Máximo |
+|---|---|---|
+| Estadísticas (año, mes, semana, rango), Auditoría | Inicio del sistema (parámetro `sistema.fecha_inicio`, por defecto 01/01/2025; los datos de ejemplo empiezan en 10/2025) | Hoy |
+| Historial (fecha solicitada), Planificación, agenda de Flota | Inicio del sistema | Hoy + 1 año (hay solicitudes programadas a futuro) |
+| Nueva solicitud | Ahora (regla existente: no se admite el pasado) | Hoy + 1 año (regla existente) |
+| Asignación de unidad y personal | Inicio del sistema | Hoy + 1 año; duración máxima 72 h |
+| Indisponibilidad de una unidad | Inicio del sistema | Hoy + 1 año |
+| Calendario de fechas especiales, vigencia de delegaciones de rol | Inicio del sistema | Hoy + 5 años |
+
+- Las fechas imposibles (31/02, año de un dígito) se rechazan; los rangos invertidos se ordenan; los valores fuera de límite se acotan en consultas y se **rechazan** en operaciones que guardan datos.
+- La fecha de inicio es configurable desde Administración → Catálogos → Parámetros (un valor inválido vuelve al predeterminado).
+
+## 5. Referencias visibles a «DEMO»
+
+- Se retiró la insignia «Demostración · datos ficticios» de la barra superior.
+- En la instancia compartida los datos de ejemplo se muestran con nombres institucionales: documentos («Cuidados al alta en cardiología», etc.), áreas, lugares, personas («Ana Administradora»), unidades y observaciones, sin «(demo)» ni «DEMOSTRATIVO».
+- Se conservó la identificación del carácter ficticio donde evita confusiones: descripción de cada documento («Documento de ejemplo con contenido ficticio»), contenido de cada PDF («Contenido ficticio de ejemplo, sin validez institucional»), observaciones «(dato ficticio)», cédulas del rango 9999xxxx y correos `@ejemplo.invalid`.
+- No se borraron registros ni se cambiaron identificadores, relaciones, roles o permisos: solo textos. El registro de auditoría no se modificó (es de solo inserción).
+- En el entorno técnico de pruebas (modo `prueba`) los datos siguen marcados «(prueba)».
+
+## 6. Revisión visual general
+
+Se mantuvieron la identidad y los componentes existentes. Cambios: paginación con el mismo estilo de la
+paginación de Usuarios; comentarios con filtro en la misma franja de filtros que el resto de los listados;
+mensajes de validación de fechas en lenguaje claro («Las fechas deben estar entre el … y el …»).
+
+## 7. Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas de integración en el entorno local (113 originales + 18 nuevas de paginación y fechas) | **131 / 131** |
+| Las mismas 131 pruebas con la **imagen publicada**, en un entorno aislado y temporal del servidor | **131 / 131** |
+| Advertencias o errores PHP durante las corridas | **0** |
+| Verificación no destructiva del escenario (entorno local, mismo escenario que la instancia) | **41 / 41** |
+| Verificación no destructiva sobre la instancia compartida | **39 / 41** (ver §9.1: la contraseña de una cuenta fue cambiada desde la propia aplicación) |
+| Migración 0006: aplicar → revertir → aplicar | Correcta |
+| Responsive: 21 pantallas × 6 anchos + 3 públicas × 4 anchos | 0 desbordes |
+| Volumen: 50.000 comentarios | §3 |
+
+Las pruebas nuevas cubren: 10 por página, total y páginas, página inexistente, parámetros de página
+manipulados (`abc`, `-1`, `0`, inyección, 11 dígitos), conservación de filtros, filtro en SQL, uso de índice
+(`EXPLAIN`), fechas del año 1 y 9999, fecha imposible, rango invertido, y rechazo en servidor de franjas y
+vigencias fuera de límite.
+
+## 8. Seguridad
+
+- Revisión de los 109 archivos del cambio: sin contraseñas, tokens, claves privadas, archivos `.env`, volcados de base ni datos personales (búsqueda automática de las credenciales reales de la instancia, del token y de las claves de base: 0 coincidencias).
+- `.gitignore` ampliado: archivos de credenciales de la instancia compartida, informes con detalles de infraestructura y carpetas de secretos. Se agregó `entorno-v2/.env.example` como plantilla.
+- Instancia publicada: HTTPS válido (Let's Encrypt), HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, cookie `Secure; HttpOnly; SameSite=Lax`, `noindex` y `robots.txt`; rutas internas (`/database`, `/pruebas`, `/.git`, `/entorno-v2`) responden 404; el QR público no muestra documentos confidenciales.
+- Usuario de base de la aplicación con mínimo privilegio (no puede borrar la auditoría ni alterar el esquema).
+
+**V1 intacta:** la base de la V1 conserva sus 24 tablas con suma de verificación idéntica antes y después
+de la actualización; sus contenedores siguen en ejecución sin reinicio; https://sigsm.xyz responde como antes.
+
+## 9. Publicación
+
+- **Rama:** `v2` (rama nueva; `main` no se modificó).
+- **Commits:**
+
+| Hash | Contenido |
+|---|---|
+| `33fcb4c` | build: entorno Docker aislado, migraciones reversibles, semilla ficticia, `LEEME-V2.md` |
+| `e6e70b5` | feat: roles y permisos, sesión, CSRF, auditoría, fechas, paginación, responsive |
+| `a5076d0` | feat: circuito de traslados y flota |
+| `00de37e` | feat: documentación confidencial y encuestas (comentarios paginados) |
+| `43fbb8d` | feat: administración |
+| `0d4195e` | test: 131 pruebas y verificación no destructiva |
+| (siguiente) | docs: este informe y ajustes de textos de la semilla |
+
+- **Versión desplegada:** 2.0.2, construida desde el commit `0d4195e` (la imagen lleva la etiqueta con el hash).
+- **Correspondencia código ↔ sitio:** la suma SHA-256 de los 104 archivos servidos por la aplicación en ejecución coincide archivo por archivo con el contenido del commit. Los commits posteriores solo modifican documentación y la semilla, que no forman parte de la imagen.
+- **Actualización no destructiva:** respaldo previo verificado, migración aditiva, actualización de textos de ejemplo y reemplazo únicamente del contenedor de la aplicación. Los datos y el trabajo cargado por el equipo se conservan.
+- **Trabajo colaborativo:** cada integrante usa una cuenta distinta (sesiones independientes); los permisos y alcances impiden ver o modificar lo que no corresponde al perfil; las reservas no admiten superposición aunque dos personas asignen al mismo tiempo. Regenerar el escenario completo borra el trabajo del equipo: **se debe avisar antes**.
+
+### 9.1 Observaciones
+
+1. Durante la jornada, desde una sesión del equipo, se cambió la contraseña de la cuenta de chofer de ejemplo desde «Mi cuenta» (queda en la auditoría). Por eso la verificación sobre la instancia da 39/41 y la hoja de acceso confidencial ya no coincide para esa cuenta. No se restableció sin confirmación.
+2. El envío de la rama al repositorio requiere las credenciales de GitHub de un integrante.
+
+## 10. Pendientes institucionales
+
+Requieren validación o decisión del Hospital (no se presentan como terminados):
+
+- Lista oficial de tipos de traslado, criterios clínicos de prioridad y calendario de fechas especiales (hoy: catálogos editables con valores iniciales).
+- Confirmar si «el chofer nunca va solo» es obligatorio (hoy: parámetro activado).
+- Quién aprueba cada tipo de traslado y si se requieren dos niveles de aprobación.
+- Excepciones a «nadie aprueba lo propio» (no implementadas deliberadamente).
+- Rutas predefinidas y paradas múltiples (no implementadas; faltan los datos de las rutas).
+- Custodia policial, derivación al 105 y hora límite de entrega (no implementadas).
+- Formato de encuesta propio del Hospital y edad por franja (se usa el formato vigente).
+- Fecha de inicio institucional para consultas históricas (hoy 01/01/2025, configurable).
+- Recuperación de contraseña por correo, carga masiva de usuarios, notificaciones y pantalla para TV (no implementadas).
+- Plazo de retención de la auditoría (hoy se conserva completa).
+
+## 11. Pendientes técnicos
+
+- Pruebas de volumen del historial y la planificación con decenas de miles de traslados (la paginación ya es SQL; falta medir con ese volumen).
+- Contraste y navegación por teclado: revisión formal de accesibilidad.
+- HSTS con `max-age` corto en la instancia compartida (adecuado para una instancia de validación; ampliarlo si pasa a producción).
