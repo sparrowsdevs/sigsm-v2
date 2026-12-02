@@ -77,9 +77,12 @@ foreach ($def['usuarios'] as $u) {
             ->execute([':u' => $id, ':r' => $roles[$codigo], ':a' => $area === null ? null : $areas[$area], ':o' => (isset($ids['admin']) && $ids['admin'] !== $id) ? $ids['admin'] : $idAdminV1, ':m' => $demo ? 'Asignación inicial' : "Semilla de $S"]);
     }
 }
-// Delegación temporal de ejemplo: la solicitante tiene "Analista de encuestas" por 7 días
-$pdo->prepare('INSERT INTO usuario_rol (id_usuario, id_rol, vigente_hasta, otorgado_por, motivo) VALUES (:u, :r, DATE_ADD(NOW(), INTERVAL 7 DAY), :o, :m)')
-    ->execute([':u' => $ids['solicitante'], ':r' => $roles['ANALISTA_ENCUESTAS'], ':o' => $ids['admin'], ':m' => $demo ? 'Delegación temporal (vence en 7 días)' : 'Delegación temporal de prueba (vence en 7 días)']);
+// Rol adicional de la solicitante: "Analista de encuestas".
+// - Entorno de prueba: delegación de 7 días (las pruebas automáticas verifican el vencimiento).
+// - Instancia compartida (demo): SIN vencimiento. Las cuentas de prueba siguen activas hasta que el
+//   Hospital decida desactivarlas (decisión del responsable del proyecto, 2026-12-02).
+$pdo->prepare('INSERT INTO usuario_rol (id_usuario, id_rol, vigente_hasta, otorgado_por, motivo) VALUES (:u, :r, ' . ($demo ? 'NULL' : 'DATE_ADD(NOW(), INTERVAL 7 DAY)') . ', :o, :m)')
+    ->execute([':u' => $ids['solicitante'], ':r' => $roles['ANALISTA_ENCUESTAS'], ':o' => $ids['admin'], ':m' => $demo ? 'Rol adicional sin vencimiento (cuentas de prueba activas hasta que el Hospital decida)' : 'Delegación temporal de prueba (vence en 7 días)']);
 $ok('Usuarios: ' . count($def['usuarios']) . ($demo ? ' (contraseñas individuales del archivo de credenciales)' : ' (contraseña común: ' . $def['contrasena'] . ')'));
 if ($demo) {
     // La cuenta de la línea base V1 (12345678, contraseña pública de desarrollo) NO puede quedar usable en la demo
