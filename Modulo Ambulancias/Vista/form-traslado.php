@@ -194,6 +194,13 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
                 </div>
             </div>
         </section>
+        <!-- 2.0.5: el mismo envío al final del formulario, para no tener que volver arriba -->
+        <div class="envio-final">
+            <button class="btn btn-action" type="submit" data-enviar-solicitud>
+                <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
+                Enviar solicitud
+            </button>
+        </div>
     </div>
 
     <div class="col-side">

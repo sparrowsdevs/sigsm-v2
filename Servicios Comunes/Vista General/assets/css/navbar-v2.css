@@ -34,3 +34,11 @@
     /* El texto queda disponible para lectores de pantalla; se ve solo el ícono */
     .texto-cerrar-sesion { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+/* 2.0.5: aviso «Entorno de validación»: se recorta en celulares para que la barra siga entrando en 360 px */
+.marca-entorno { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.marca-corta { display: none; }
+@media (max-width: 767px) {
+    .marca-entorno { max-width: 28vw; padding: 4px 8px; letter-spacing: .02em; }
+    .marca-entorno .marca-larga { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .marca-entorno .marca-corta { display: inline; }
+}

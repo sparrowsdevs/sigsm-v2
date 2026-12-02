@@ -210,21 +210,13 @@ input {
   */
 .results-grid {
     display: grid;
-    /* Columnas según el ancho real disponible (no el de la pantalla: el menú lateral ocupa 256 px) */
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    /* Columnas según el ancho real disponible (el menú lateral ocupa 256 px). 2.0.5: mínimo 340 px para
+       que las tarjetas sean rectangulares horizontales, como en la V1 (con 280 px quedaban angostas y altas) */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
     gap: 24px;
     margin-top: 32px;
 }
-@media (min-width: 768px) {
-    .results-grid {
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    }
-}
-@media (min-width: 1024px) {
-    .results-grid {
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    }
-}
+
 
 .doc-card {
     background-color: var(--surface);
@@ -526,3 +518,7 @@ input {
         max-width: 520px;
     }
 }
+
+/* 2.0.5: botones de la tarjeta en una sola línea (en tarjetas angostas «Ver PDF» se partía en dos) */
+.doc-acciones .btn-outline-primary,
+.doc-acciones .btn-primary-solid { white-space: nowrap; }
