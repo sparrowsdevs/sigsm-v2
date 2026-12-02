@@ -5,9 +5,9 @@ $scriptsExtra = $scriptsExtra ?? [];
     </main>
 </div>
 <div class="aviso-flotante" id="aviso" role="status" aria-live="polite" hidden></div>
-<script src="/Servicios%20Comunes/Vista%20General/assets/js/sigsm.js?v=2.0.4"></script>
+<script src="/Servicios%20Comunes/Vista%20General/assets/js/sigsm.js?v=2.0.5"></script>
 <?php foreach ($scriptsExtra as $script): ?>
-<script src="<?= esc($script) ?>"></script>
+<script src="<?= esc($script) ?>?v=2.0.5"></script>
 <?php endforeach; ?>
 </body>
 </html>

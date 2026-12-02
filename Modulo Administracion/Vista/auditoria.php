@@ -64,14 +64,15 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
     </div>
 </div>
 <section class="table-section">
-    <form class="filtros-linea" method="get">
+    <form class="filtros-linea" method="get" id="filtrosAuditoria" data-filtro-vivo="resultadosAuditoria">
         <div class="form-group"><label class="form-label" for="aDesde">Desde</label><input class="form-control" type="date" id="aDesde" name="desde" value="<?= esc($desde) ?>" <?= Fechas::atributos() ?>></div>
         <div class="form-group"><label class="form-label" for="aHasta">Hasta</label><input class="form-control" type="date" id="aHasta" name="hasta" value="<?= esc($hasta) ?>" <?= Fechas::atributos() ?>></div>
-        <div class="form-group"><label class="form-label" for="aAccion">Acción (prefijo)</label><input class="form-control" id="aAccion" name="accion" value="<?= esc($accion) ?>" placeholder="auth., solicitud., confidencial."></div>
-        <div class="form-group"><label class="form-label" for="aUsuario">Usuario</label><input class="form-control" id="aUsuario" name="usuario" value="<?= esc($usuario) ?>" placeholder="Nombre o cédula"></div>
+        <div class="form-group"><label class="form-label" for="aAccion">Acción (prefijo)</label><input class="form-control" type="search" autocomplete="off" id="aAccion" name="accion" value="<?= esc($accion) ?>" placeholder="auth., solicitud., confidencial."></div>
+        <div class="form-group"><label class="form-label" for="aUsuario">Usuario</label><input class="form-control" type="search" autocomplete="off" id="aUsuario" name="usuario" value="<?= esc($usuario) ?>" placeholder="Nombre o cédula"></div>
         <div class="form-group"><label class="form-label" for="aRes">Resultado</label><select class="form-control" id="aRes" name="resultado"><option value="">Todos</option><?php foreach (['ok' => 'Correcto', 'denegado' => 'Denegado', 'error' => 'Error'] as $k => $t): ?><option value="<?= $k ?>"<?= $resultado === $k ? ' selected' : '' ?>><?= $t ?></option><?php endforeach; ?></select></div>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Filtrar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Filtrar</button><a class="btn btn-outline-sm" href="auditoria.php" data-limpiar-filtros="filtrosAuditoria">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosAuditoria">
     <div class="table-responsive"><table class="data-table">
         <thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Entidad</th><th>Detalle</th><th>Resultado</th><th>Origen</th></tr></thead>
         <tbody>
@@ -94,5 +95,6 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </tbody></table></div>
     <div class="table-footer"><p class="text-muted text-sm"><?= $total ?> registro(s)</p>
         <div class="paginacion-servidor"><?php if ($pagina > 1): ?><a href="<?= esc($enlace($pagina - 1)) ?>">Anterior</a><?php endif; ?><span class="actual"><?= $pagina ?> / <?= $paginas ?></span><?php if ($pagina < $paginas): ?><a href="<?= esc($enlace($pagina + 1)) ?>">Siguiente</a><?php endif; ?></div></div>
+    </div>
 </section>
 <?php require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php'; ?>

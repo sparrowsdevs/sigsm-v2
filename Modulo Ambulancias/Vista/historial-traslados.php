@@ -62,12 +62,12 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         <h1 class="page-title">Historial de traslados</h1>
         <p class="page-subtitle">Solicitudes y traslados con su resolución, estado operativo y responsable.</p>
     </div>
-    <div class="acciones-cabecera">
+    <div class="acciones-cabecera" id="exportarHistorial">
         <a class="btn btn-outline-sm" href="?<?= esc(http_build_query($f + ['formato' => 'csv'])) ?>"><span class="material-symbols-outlined">download</span> Exportar CSV</a>
     </div>
 </div>
 <section class="table-section">
-    <form class="filtros-linea" method="get">
+    <form class="filtros-linea" method="get" id="filtrosHistorial" data-filtro-vivo="resultadosHistorial exportarHistorial">
         <div class="form-group"><label class="form-label" for="hDesde">Desde (fecha solicitada)</label><input class="form-control" type="date" id="hDesde" name="desde" value="<?= esc($f['desde']) ?>" <?= Fechas::atributos(true) ?>></div>
         <div class="form-group"><label class="form-label" for="hHasta">Hasta</label><input class="form-control" type="date" id="hHasta" name="hasta" value="<?= esc($f['hasta']) ?>" <?= Fechas::atributos(true) ?>></div>
         <div class="form-group"><label class="form-label" for="hEstado">Estado de la solicitud</label>
@@ -76,9 +76,10 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         <div class="form-group"><label class="form-label" for="hTipo">Tipo</label>
             <select class="form-control" id="hTipo" name="tipo"><option value="">Todos</option>
                 <?php foreach ($tipos as $t): ?><option value="<?= esc($t['codigo']) ?>"<?= $f['tipo'] === $t['codigo'] ? ' selected' : '' ?>><?= esc($t['nombre']) ?></option><?php endforeach; ?></select></div>
-        <div class="form-group ancho"><label class="form-label" for="hTexto">Buscar</label><input class="form-control" id="hTexto" name="texto" value="<?= esc($f['texto']) ?>" placeholder="Código, lugar, solicitante o tipo"></div>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Filtrar</button></div>
+        <div class="form-group ancho"><label class="form-label" for="hTexto">Buscar</label><input class="form-control" type="search" autocomplete="off" id="hTexto" name="texto" value="<?= esc($f['texto']) ?>" placeholder="Código, lugar, solicitante o tipo"></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Filtrar</button><a class="btn btn-outline-sm" href="historial-traslados.php" data-limpiar-filtros="filtrosHistorial">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosHistorial">
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Solicitud</th><th>Tipo</th><th>Origen → destino</th><th>Fecha solicitada</th><th>Solicitante</th><th>Solicitud</th><th>Traslado</th><th style="min-width:150px">Resolvió</th></tr></thead>
@@ -101,5 +102,6 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </table>
     </div>
     <?= $paginacion->html('registro(s)', $f) ?>
+    </div>
 </section>
 <?php require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php'; ?>

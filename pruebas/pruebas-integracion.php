@@ -586,6 +586,52 @@ prueba('El funcionario no abre pantallas de gestión, administración ni confide
 [$c, $html] = http('10000002', 'GET', '/Modulo%20Documentacion/Vista/panel-documentacion.php');
 prueba('El funcionario consulta y busca en la documentación común', $c === 200 && str_contains($html, 'buscadorDocumentos'));
 
+// ======================================================================
+seccion('13. Observaciones del equipo (2.0.5): filtros en tiempo real, detalle en ventana, estadísticas y textos');
+foreach (['10000001', '10000002', '10000003', '10000005', '10000011', '10000012'] as $c) {
+    login($c);
+}
+$conVivo = static fn (string $html, string $form, string $destino): bool => (bool) preg_match('/<form[^>]*id="' . $form . '"[^>]*data-filtro-vivo="[^"]*' . $destino . '/', $html) && str_contains($html, 'id="' . $destino . '"') && str_contains($html, 'data-limpiar-filtros="' . $form . '"');
+[$c, $html] = http('10000001', 'GET', '/Modulo%20Administracion/Vista/usuarios.php');
+prueba('Usuarios: filtro en tiempo real y «Limpiar filtros»', $c === 200 && $conVivo($html, 'filtrosUsuarios', 'resultadosUsuarios'));
+$todos = (int) uno("SELECT COUNT(*) FROM usuario");
+[, $html] = http('10000001', 'GET', '/Modulo%20Administracion/Vista/usuarios.php?q=Analista');
+prueba('Usuarios: la búsqueda por nombre filtra en el servidor', str_contains($html, 'Analista') && !str_contains($html, "$todos usuario(s)") && preg_match('/(\d+) usuario\(s\)/', $html, $m) && (int) $m[1] >= 1 && (int) $m[1] < $todos);
+[, $html] = http('10000001', 'GET', '/Modulo%20Administracion/Vista/usuarios.php');
+prueba('Usuarios: sin filtros vuelve al listado completo', str_contains($html, "$todos usuario(s)"));
+[$c] = http('10000002', 'GET', '/Modulo%20Administracion/Vista/usuarios.php?q=a');
+prueba('Usuarios: el pedido parcial respeta permisos (solicitante → 403)', $c === 403);
+[$c, $html] = http('10000003', 'GET', '/Modulo%20Ambulancias/Vista/bandeja-aprobacion.php');
+prueba('Bandeja: filtro en tiempo real', $c === 200 && $conVivo($html, 'filtrosBandeja', 'resultadosBandeja'));
+prueba('Bandeja: «Ver detalle» abre en ventana (data-detalle-modal)', substr_count($html, 'data-detalle-modal') === substr_count($html, '>Ver detalle<') && substr_count($html, '>Ver detalle<') > 0);
+[$c, $html] = http('10000003', 'GET', '/Modulo%20Ambulancias/Vista/historial-traslados.php');
+prueba('Historial: filtro en tiempo real (la exportación CSV se actualiza con los filtros)', $c === 200 && $conVivo($html, 'filtrosHistorial', 'resultadosHistorial') && str_contains($html, 'id="exportarHistorial"'));
+[$c, $html] = http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/mis-solicitudes.php');
+prueba('Mis solicitudes: filtro en tiempo real', $c === 200 && $conVivo($html, 'filtrosSolicitudes', 'resultadosSolicitudes'));
+prueba('Formulario de solicitud: botón «Enviar solicitud» también al final', substr_count(http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/form-traslado.php')[1], 'Enviar solicitud') === 2);
+[$c, $html] = http('10000012', 'GET', '/Modulo%20Encuestas/Vista/gestion-encuestas.php');
+prueba('Comentarios: filtro en tiempo real y paginación dentro de la lista', $c === 200 && $conVivo($html, 'filtrosComentarios', 'listaComentarios') && (bool) preg_match('/id="listaComentarios".*paginacion-servidor/s', $html));
+[$c, $html] = http('10000011', 'GET', '/Modulo%20Encuestas/Vista/resultados-encuestas.php?tipo=anio&anio=' . date('Y'));
+prueba('Estadísticas: período con 4 botones y «Personalizado»', $c === 200 && substr_count($html, 'name="tipo" value=') === 4 && str_contains($html, '<span>Personalizado</span>') && !str_contains($html, 'Período personalizado'));
+prueba('Estadísticas: filtro en tiempo real', $conVivo($html, 'formPeriodo', 'resultadosEstadisticas'));
+$escala = (bool) preg_match_all('/relleno escala-([1-5])/', $html, $m);
+prueba('Estadísticas: escala de 5 colores en estrellas y utilidad', !$escala ? str_contains($html, 'Datos insuficientes') : count(array_unique($m[1])) === 5 && count($m[1]) === 10);
+prueba('Estadísticas: el porcentaje «Útil» no se separa del número', !preg_match('/<td>\d+ %<\/td>/', $html) && ((bool) preg_match('/class="sin-corte">\d+&nbsp;%/', $html) || str_contains($html, 'class="sin-corte"><span class="texto-pequeno">insuficiente')));
+[, $html] = http('10000011', 'GET', '/Modulo%20Encuestas/Vista/resultados-encuestas.php?tipo=rango&desde=2026-03-01&hasta=2026-01-01');
+prueba('Estadísticas: rango personalizado invertido se corrige (servidor)', str_contains($html, 'value="2026-01-01"') && str_contains($html, 'value="2026-03-01"'));
+[, $html] = http('10000003', 'GET', '/Modulo%20Ambulancias/Vista/planificacion.php');
+prueba('Planificación: íconos rojo, verde y azul', (bool) preg_match('/Por asignar.*bg-error-light.*Asignados.*bg-verde.*En curso.*bg-azul/s', $html));
+[, $html] = http('10000005', 'GET', '/Modulo%20Flota/Vista/flota.php');
+prueba('Flota: «Disponibles ahora» con ícono verde', (bool) preg_match('/Disponibles ahora<\/h3><div class="kpi-icon-container bg-verde"/', $html));
+prueba('Documentación: tarjetas con columnas de al menos 340 px', str_contains((string) file_get_contents(dirname(__DIR__) . '/Modulo Documentacion/Vista/assets/css/panel-documentacion.css'), 'minmax(min(100%, 340px), 1fr)'));
+require_once dirname(__DIR__) . '/database/datos-prueba/textos-neutros.php';
+$antesAud = (int) uno('SELECT COUNT(*) FROM auditoria');
+$sim = neutralizarTextos($pdo, false);
+prueba('Textos neutros: la simulación detecta textos «de ejemplo» y no modifica nada', isset($sim['cambios']['documento.descripcion']) && (int) uno("SELECT COUNT(*) FROM documento WHERE descripcion LIKE '%de ejemplo%'") > 0);
+$r1 = neutralizarTextos($pdo, true);
+$r2 = neutralizarTextos($pdo, true);
+prueba('Textos neutros: aplicados, idempotentes y sin tocar la auditoría', $r1['cambios'] !== [] && $r2['cambios'] === [] && (int) uno("SELECT COUNT(*) FROM documento WHERE descripcion LIKE '%de ejemplo%'") === 0 && (int) uno('SELECT COUNT(*) FROM auditoria') === $antesAud && !array_key_exists('auditoria.motivo', $r1['cambios']));
+
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
     echo "  - $f\n";

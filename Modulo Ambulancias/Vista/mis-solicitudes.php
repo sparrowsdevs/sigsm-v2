@@ -53,7 +53,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
     </div>
 </div>
 
-<nav class="pestanas" aria-label="Filtrar por estado">
+<nav class="pestanas" aria-label="Filtrar por estado" id="pestanasSolicitudes">
     <a class="<?= $filtros['estado'] === '' ? 'activa' : '' ?>" href="mis-solicitudes.php<?= $sinEstado ? '?' . esc(http_build_query($sinEstado)) : '' ?>">Todas (<?= array_sum($conteo) ?>)</a>
     <?php foreach ($estadosValidos as $codigo => $nombre): ?>
         <a class="<?= $filtros['estado'] === $codigo ? 'activa' : '' ?>" href="?<?= esc(http_build_query(['estado' => $codigo] + $sinEstado)) ?>"><?= esc($nombre) ?> (<?= $conteo[$codigo] ?>)</a>
@@ -61,17 +61,18 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </nav>
 
 <section class="table-section">
-    <form class="filtros-linea" method="get" aria-label="Buscar en mis solicitudes">
+    <form class="filtros-linea" method="get" aria-label="Buscar en mis solicitudes" id="filtrosSolicitudes" data-filtro-vivo="resultadosSolicitudes pestanasSolicitudes" role="search">
         <?php if ($filtros['estado'] !== ''): ?><input type="hidden" name="estado" value="<?= esc($filtros['estado']) ?>"><?php endif; ?>
-        <div class="form-group ancho"><label class="form-label" for="mTexto">Buscar</label><input class="form-control" id="mTexto" name="texto" value="<?= esc($filtros['texto']) ?>" placeholder="Código (SOL-…), origen, destino o tipo"></div>
+        <div class="form-group ancho"><label class="form-label" for="mTexto">Buscar</label><input class="form-control" type="search" autocomplete="off" id="mTexto" name="texto" value="<?= esc($filtros['texto']) ?>" placeholder="Código (SOL-…), origen, destino o tipo"></div>
         <div class="form-group"><label class="form-label" for="mTipo">Tipo</label>
             <select class="form-control" id="mTipo" name="tipo"><option value="">Todos</option>
                 <?php foreach ($tipos as $t): ?><option value="<?= esc($t['codigo']) ?>"<?= $filtros['tipo'] === $t['codigo'] ? ' selected' : '' ?>><?= esc($t['nombre']) ?></option><?php endforeach; ?></select></div>
         <div class="form-group"><label class="form-label" for="mDesde">Fecha solicitada desde</label><input class="form-control" type="date" id="mDesde" name="desde" value="<?= esc($filtros['desde']) ?>" <?= Fechas::atributos(true) ?>></div>
         <div class="form-group"><label class="form-label" for="mHasta">Hasta</label><input class="form-control" type="date" id="mHasta" name="hasta" value="<?= esc($filtros['hasta']) ?>" <?= Fechas::atributos(true) ?>></div>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Buscar</button>
-            <?php if ($hayBusqueda): ?><a class="btn btn-outline-sm" href="mis-solicitudes.php<?= $filtros['estado'] !== '' ? '?estado=' . esc($filtros['estado']) : '' ?>">Limpiar</a><?php endif; ?></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Buscar</button>
+            <a class="btn btn-outline-sm" href="mis-solicitudes.php" data-limpiar-filtros="filtrosSolicitudes">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosSolicitudes">
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Solicitud</th><th>Tipo y objeto</th><th>Origen → destino</th><th>Fecha solicitada</th><th>Solicitud</th><th>Traslado</th><th>Resolución</th><th class="text-right">Acciones</th></tr></thead>
@@ -103,6 +104,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </table>
     </div>
     <?= $paginacion->html('solicitud(es)', $filtros) ?>
+    </div>
 </section>
 
 <div class="modal-fondo" id="modalCancelar" hidden>
@@ -121,12 +123,13 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-cancelar]').forEach(function (b) {
-        b.addEventListener('click', function () {
-            document.getElementById('cancelarId').value = b.dataset.cancelar;
-            document.getElementById('cancelarResumen').textContent = 'Solicitud ' + b.dataset.codigo + '. Esta acción no se puede deshacer.';
-            SIGSM.abrirModal('modalCancelar');
-        });
+    // Delegado: la tabla se reemplaza al filtrar en tiempo real
+    document.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-cancelar]');
+        if (!b) { return; }
+        document.getElementById('cancelarId').value = b.dataset.cancelar;
+        document.getElementById('cancelarResumen').textContent = 'Solicitud ' + b.dataset.codigo + '. Esta acción no se puede deshacer.';
+        SIGSM.abrirModal('modalCancelar');
     });
     SIGSM.enviarFormulario(document.getElementById('formCancelar'), '../Controlador/procesar-solicitud.php');
 });
