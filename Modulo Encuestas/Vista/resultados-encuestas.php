@@ -53,32 +53,36 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 <div class="page-header">
     <div>
         <h1 class="page-title">Estadísticas de encuestas</h1>
-        <p class="page-subtitle"><?= esc($periodo['etiqueta']) ?> · Las respuestas son anónimas. Los desgloses con menos de <?= $k ?> respuestas no se muestran.</p>
+        <p class="page-subtitle" data-filtro-subtitulo><?= esc($periodo['etiqueta']) ?> · Las respuestas son anónimas. Los desgloses con menos de <?= $k ?> respuestas no se muestran.</p>
     </div>
 </div>
 
 <section class="table-section" style="margin-bottom:24px">
-    <form class="filtros-linea" method="get" id="formPeriodo">
-        <div class="form-group"><label class="form-label" for="pTipo">Período</label>
-            <select class="form-control" id="pTipo" name="tipo">
-                <?php foreach (['rango' => 'Período personalizado', 'anio' => 'Año', 'mes' => 'Mes', 'semana' => 'Semana'] as $v => $t): ?>
-                    <option value="<?= $v ?>"<?= $periodo['tipo'] === $v ? ' selected' : '' ?>><?= $t ?></option>
-                <?php endforeach; ?></select></div>
+    <form class="filtros-linea filtros-estadisticas" method="get" id="formPeriodo" data-filtro-vivo="resultadosEstadisticas">
+        <fieldset class="form-group selector-periodo"><legend class="form-label">Período</legend>
+            <div class="segmentado">
+                <?php foreach (['anio' => 'Año', 'mes' => 'Mes', 'semana' => 'Semana', 'rango' => 'Personalizado'] as $v => $t): ?>
+                    <label><input type="radio" name="tipo" value="<?= $v ?>"<?= $periodo['tipo'] === $v ? ' checked' : '' ?>><span><?= $t ?></span></label>
+                <?php endforeach; ?>
+            </div></fieldset>
+        <div class="zona-fechas">
         <div class="form-group" data-periodo="anio"><label class="form-label" for="pAnio">Año</label><input class="form-control" type="number" id="pAnio" name="anio" min="<?= Fechas::inicioSistema()->format('Y') ?>" max="<?= date('Y') ?>" value="<?= esc($periodo['valores']['anio'] ?? date('Y')) ?>"></div>
         <div class="form-group" data-periodo="mes"><label class="form-label" for="pMes">Mes</label><input class="form-control" type="month" id="pMes" name="mes" min="<?= Fechas::inicioSistema()->format('Y-m') ?>" max="<?= date('Y-m') ?>" value="<?= esc($periodo['valores']['mes'] ?? date('Y-m')) ?>"></div>
         <div class="form-group" data-periodo="semana"><label class="form-label" for="pSemana">Semana</label><input class="form-control" type="week" id="pSemana" name="semana" min="<?= Fechas::inicioSistema()->format('o-\\WW') ?>" max="<?= date('o-\\WW') ?>" value="<?= esc($periodo['valores']['semana'] ?? date('o-\WW')) ?>"></div>
         <div class="form-group" data-periodo="rango"><label class="form-label" for="pDesde">Desde</label><input class="form-control" type="date" id="pDesde" name="desde" <?= Fechas::atributos() ?> value="<?= esc($periodo['valores']['desde'] ?? '') ?>"></div>
         <div class="form-group" data-periodo="rango"><label class="form-label" for="pHasta">Hasta</label><input class="form-control" type="date" id="pHasta" name="hasta" <?= Fechas::atributos() ?> value="<?= esc($periodo['valores']['hasta'] ?? '') ?>"></div>
+        </div>
         <div class="form-group"><label class="form-label" for="pCat">Categoría</label>
             <select class="form-control" id="pCat" name="categoria"><option value="">Todas</option>
                 <?php foreach ($categorias as $c): ?><option value="<?= (int) $c['id_categoria'] ?>"<?= $idCat === (int) $c['id_categoria'] ? ' selected' : '' ?>><?= esc($c['nombre_categoria']) ?></option><?php endforeach; ?></select></div>
         <div class="form-group ancho"><label class="form-label" for="pDoc">Documento</label>
             <select class="form-control" id="pDoc" name="documento"><option value="">Todos</option>
                 <?php foreach ($documentos as $d): ?><option value="<?= (int) $d['id_documento'] ?>"<?= $idDoc === (int) $d['id_documento'] ? ' selected' : '' ?>><?= esc($d['titulo']) ?></option><?php endforeach; ?></select></div>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Aplicar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Aplicar</button><a class="btn btn-outline-sm" href="resultados-encuestas.php" data-limpiar-filtros="formPeriodo">Limpiar filtros</a></div>
     </form>
 </section>
 
+<div id="resultadosEstadisticas">
 <div class="kpi-grid" style="max-width:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
     <div class="kpi-card"><div class="kpi-header"><h3>Respuestas</h3></div><div class="kpi-body"><p class="kpi-value"><?= $resumen['total'] ?></p><p class="kpi-trend text-muted"><?= esc($variacion($resumen['total'], $anterior['total'])) ?></p></div></div>
     <div class="kpi-card"><div class="kpi-header"><h3>Facilidad de acceso</h3></div><div class="kpi-body"><p class="kpi-value"><?= $suficiente ? $dec($resumen['promedio']) : '–' ?><span class="value-sub"> / 5</span></p><p class="kpi-trend text-muted"><?= $suficiente ? 'Período anterior: ' . ($anterior['total'] >= $k ? $dec($anterior['promedio']) : 'datos insuficientes') : 'Datos insuficientes' ?></p></div></div>
@@ -115,13 +119,14 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             <p class="form-label">Facilidad de acceso</p>
             <div class="barras-horizontales">
                 <?php for ($i = 5; $i >= 1; $i--): ?>
-                    <div class="fila"><span><?= $i ?> estrella<?= $i > 1 ? 's' : '' ?></span><span class="pista"><span class="relleno" style="width:<?= $pct($distCal[$i], $resumen['total']) ?>%"></span></span><span class="num"><?= $pct($distCal[$i], $resumen['total']) ?> %</span></div>
+                    <div class="fila"><span><?= $i ?> estrella<?= $i > 1 ? 's' : '' ?></span><span class="pista"><span class="relleno escala-<?= $i ?>" style="width:<?= $pct($distCal[$i], $resumen['total']) ?>%"></span></span><span class="num"><?= $pct($distCal[$i], $resumen['total']) ?> %</span></div>
                 <?php endfor; ?>
             </div>
             <hr class="separador">
             <p class="form-label">Utilidad de la información</p>
             <div class="barras-horizontales">
-                <?php foreach (EncuestaModelo::ETIQUETAS_UTILIDAD as $clave => $texto): $color = in_array($clave, ['muy_util', 'si'], true) ? 'verde' : ($clave === 'regular' ? 'ambar' : 'rojo'); ?>
+                <?php // Misma escala que las estrellas: de «Para nada útil» (rojo) a «Sí, muy útil» (verde oscuro)
+                foreach (EncuestaModelo::ETIQUETAS_UTILIDAD as $clave => $texto): $color = 'escala-' . ['para_nada' => 1, 'no' => 2, 'regular' => 3, 'si' => 4, 'muy_util' => 5][$clave]; ?>
                     <div class="fila"><span><?= esc($texto) ?></span><span class="pista"><span class="relleno <?= $color ?>" style="width:<?= $pct($distUtil[$clave], $resumen['total']) ?>%"></span></span><span class="num"><?= $pct($distUtil[$clave], $resumen['total']) ?> %</span></div>
                 <?php endforeach; ?>
             </div>
@@ -139,7 +144,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             <?php foreach ($filas as $r): $ok = (int) $r['total'] >= $k; ?>
                 <tr><td><?= esc($r['nombre']) ?></td><td><?= (int) $r['total'] ?></td>
                     <td><?= $ok ? $dec((float) $r['promedio']) : '<span class="texto-pequeno">insuficiente</span>' ?></td>
-                    <td><?= $ok ? $pct((int) $r['utiles'], (int) $r['total']) . ' %' : '<span class="texto-pequeno">insuficiente</span>' ?></td></tr>
+                    <td class="sin-corte"><?= $ok ? $pct((int) $r['utiles'], (int) $r['total']) . '&nbsp;%' : '<span class="texto-pequeno">insuficiente</span>' ?></td></tr>
             <?php endforeach; ?>
             <?php if ($filas === []): ?><tr><td colspan="4" class="tabla-vacia">Sin respuestas en el período.</td></tr><?php endif; ?>
             </tbody></table></div>
@@ -161,17 +166,22 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </div>
     <?php endforeach; endif; ?>
 </section>
+</div>
 <script>
 (function () {
-    const tipo = document.getElementById('pTipo');
+    // Muestra solo los campos del período elegido. Se registra ANTES que el filtro en tiempo real
+    // (sigsm.js), así los campos de otros períodos ya están deshabilitados cuando se arma la consulta.
     function aplicar() {
-        document.querySelectorAll('[data-periodo]').forEach(function (g) {
-            const activo = g.dataset.periodo === tipo.value;
-            g.classList.toggle('campo-oculto', !activo);
+        const elegido = document.querySelector('#formPeriodo input[name=tipo]:checked');
+        const tipo = elegido ? elegido.value : 'anio';
+        document.querySelectorAll('#formPeriodo [data-periodo]').forEach(function (g) {
+            const activo = g.dataset.periodo === tipo;
+            g.classList.toggle('periodo-inactivo', !activo);
             g.querySelectorAll('input').forEach(function (i) { i.disabled = !activo; });
         });
     }
-    tipo.addEventListener('change', aplicar);
+    document.addEventListener('change', function (e) { if (e.target.matches('#formPeriodo input[name=tipo]')) { aplicar(); } });
+    document.addEventListener('sigsm:actualizado', aplicar);
     aplicar();
 })();
 </script>

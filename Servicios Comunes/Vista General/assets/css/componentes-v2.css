@@ -167,7 +167,7 @@ select.form-control { appearance: auto; }
 .barras-horizontales { display: flex; flex-direction: column; gap: 10px; }
 .barras-horizontales .fila { display: grid; grid-template-columns: minmax(120px, 30%) 1fr 56px; gap: 10px; align-items: center; font-size: 13px; }
 .barras-horizontales .pista { background: var(--surface-container); border-radius: 9999px; height: 10px; overflow: hidden; }
-.barras-horizontales .relleno { background: var(--clinical-blue); height: 100%; border-radius: 9999px; }
+.barras-horizontales .relleno { display: block; background: var(--clinical-blue); height: 100%; border-radius: 9999px; }  /* 2.0.5: era un span en línea: el ancho se ignoraba y la barra no se veía */
 .barras-horizontales .relleno.verde { background: var(--success); }
 .barras-horizontales .relleno.rojo { background: var(--error); }
 .barras-horizontales .relleno.ambar { background: #e0a100; }
@@ -245,3 +245,51 @@ select.form-control { appearance: auto; }
 #contenido .page-header > div:first-child { flex: 1 1 auto; min-width: min(100%, 320px); }
 #contenido .page-header > .acciones-cabecera { flex: 0 1 auto; max-width: 100%; }
 #contenido .page-header .btn { white-space: nowrap; }
+
+/* ---------- 2.0.5: observaciones del equipo ---------- */
+/* Filtros en tiempo real: el botón de envío queda solo para navegadores sin JavaScript */
+.filtro-vivo .solo-sin-js { display: none !important; }   /* [hidden] no alcanza: .btn fija display */
+.acciones-filtro { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; flex: 0 0 auto !important; min-width: 0 !important; }
+[aria-busy="true"] { opacity: .55; transition: opacity .15s; }
+input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
+
+/* Estadísticas: período con 4 botones del mismo tamaño y zona de fechas de ancho fijo (no se deforma) */
+.filtros-estadisticas .selector-periodo { border: 0; padding: 0; margin: 0; flex: 0 0 auto; min-width: 0; }
+.segmentado { display: grid; grid-template-columns: repeat(4, 112px); border: 1px solid var(--outline-variant); border-radius: 8px; overflow: hidden; background: var(--surface-container-lowest); }
+.segmentado label { position: relative; margin: 0; }
+.segmentado input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.segmentado span { display: flex; align-items: center; justify-content: center; height: 40px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); border-left: 1px solid var(--outline-variant); white-space: nowrap; }
+.segmentado label:first-child span { border-left: 0; }
+.segmentado input:checked + span { background: var(--primary, #002d5b); color: #fff; }
+.segmentado input:focus-visible + span { outline: 2px solid var(--clinical-blue); outline-offset: -3px; }
+.zona-fechas { display: grid; grid-template-columns: repeat(2, 170px); gap: 12px; flex: 0 0 auto; }
+.zona-fechas .form-group { min-width: 0 !important; }
+.periodo-inactivo { display: none !important; }
+@media (max-width: 767px) {
+    .filtros-estadisticas .selector-periodo, .zona-fechas { flex: 1 1 100%; }
+    .segmentado { grid-template-columns: repeat(4, 1fr); }
+    .segmentado span { font-size: 12px; }
+    .zona-fechas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Escala de 5 niveles (estrellas y utilidad): rojo, naranja, amarillo, verde claro, verde oscuro */
+.barras-horizontales .relleno.escala-1 { background: #d32f2f; }
+.barras-horizontales .relleno.escala-2 { background: #f57c00; }
+.barras-horizontales .relleno.escala-3 { background: #fbc02d; }
+.barras-horizontales .relleno.escala-4 { background: #8bc34a; }
+.barras-horizontales .relleno.escala-5 { background: #2e7d32; }
+.sin-corte { white-space: nowrap; }
+
+/* Íconos de indicadores con color propio */
+.kpi-icon-container.bg-verde { background-color: #dcedc8; color: #1b5e20; }
+.kpi-icon-container.bg-azul { background-color: #d5e3ff; color: #0d47a1; }
+
+/* Detalle en ventana (bandeja de aprobación) */
+.modal-caja.modal-detalle { width: min(920px, 100%); max-width: 920px; }
+.modal-detalle .modal-cabecera { gap: 12px; flex-wrap: wrap; }
+.modal-detalle-cuerpo { max-height: min(70vh, 720px); overflow: auto; padding: 4px 2px; outline: none; }
+.modal-detalle-cuerpo .page-header { margin-bottom: 12px; }
+.modal-detalle-cuerpo .form-grid { margin-top: 0; }
+
+/* Aviso único del entorno de validación (sin etiquetas en cada registro) */
+.marca-entorno.validacion { background: #e8f0fe; color: #0d47a1; }
