@@ -137,6 +137,144 @@
         });
     }
 
+    /*
+     * Filtros en tiempo real (mejora progresiva, 2.0.5).
+     * <form id="…" data-filtro-vivo="idResultados [idOtro…]">: al cambiar un campo se pide la MISMA
+     * página con los filtros (GET: el servidor valida, aplica el alcance RBAC y pagina en SQL) y se
+     * reemplazan solo los bloques indicados. Los enlaces de paginación dentro de esos bloques
+     * también se resuelven sin recargar ni mover la pantalla. [data-limpiar-filtros] vuelve al
+     * listado completo. Sin JavaScript, el formulario funciona con su botón (clase solo-sin-js).
+     */
+    const filtrosVivos = new WeakMap();
+
+    function urlFiltros(form) {
+        const url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+        const params = new URLSearchParams();
+        new FormData(form).forEach(function (valor, clave) {
+            if (String(valor).trim() !== '') { params.append(clave, valor); }
+        });
+        url.search = params.toString();
+        url.hash = '';
+        return url.toString();
+    }
+
+    async function cargarFiltros(form, url, conFormulario) {
+        const estado = filtrosVivos.get(form) || {};
+        if (estado.control) { estado.control.abort(); }
+        estado.control = new AbortController();
+        filtrosVivos.set(form, estado);
+        const ids = form.dataset.filtroVivo.split(/\s+/).filter(Boolean);
+        ids.forEach(function (id) { const el = document.getElementById(id); if (el) { el.setAttribute('aria-busy', 'true'); } });
+        let html;
+        try {
+            const r = await fetch(url, { credentials: 'same-origin', signal: estado.control.signal, headers: { 'X-Requested-With': 'fetch' } });
+            if (!r.ok || r.redirected) { throw new Error('respuesta ' + r.status); }
+            html = await r.text();
+        } catch (e) {
+            if (e.name === 'AbortError') { return; }
+            window.location.href = url;   // sesión vencida u otro error: navegación normal
+            return;
+        }
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const reemplazos = conFormulario && form.id ? ids.concat(form.id) : ids;
+        for (const id of reemplazos) {
+            if (!document.getElementById(id) || !doc.getElementById(id)) { window.location.href = url; return; }
+        }
+        reemplazos.forEach(function (id) { document.getElementById(id).replaceWith(document.adoptNode(doc.getElementById(id))); });
+        const vigente = conFormulario && form.id ? document.getElementById(form.id) : form;
+        iniciarFormularioVivo(vigente);
+        const subtitulo = document.querySelector('.page-subtitle[data-filtro-subtitulo]');
+        const nuevoSubtitulo = doc.querySelector('.page-subtitle[data-filtro-subtitulo]');
+        if (subtitulo && nuevoSubtitulo) { subtitulo.textContent = nuevoSubtitulo.textContent; }
+        window.history.replaceState(null, '', url);
+        document.dispatchEvent(new CustomEvent('sigsm:actualizado', { detail: { ids: ids } }));
+    }
+
+    function iniciarFormularioVivo(form) {
+        form.classList.add('filtro-vivo');
+        form.querySelectorAll('.solo-sin-js').forEach(function (b) { b.hidden = true; });
+    }
+
+    function formularioDe(el) { return el && el.closest ? el.closest('form[data-filtro-vivo]') : null; }
+    const esTexto = function (el) { return el.matches('input[type=text], input[type=search], input:not([type]), input[type=number]'); };
+
+    document.addEventListener('input', function (e) {
+        const form = formularioDe(e.target);
+        if (!form || !esTexto(e.target)) { return; }
+        const estado = filtrosVivos.get(form) || {};
+        clearTimeout(estado.espera);
+        estado.espera = setTimeout(function () { cargarFiltros(form, urlFiltros(form)); }, 350);
+        filtrosVivos.set(form, estado);
+    });
+    document.addEventListener('change', function (e) {
+        const form = formularioDe(e.target);
+        if (!form || esTexto(e.target)) { return; }
+        cargarFiltros(form, urlFiltros(form));
+    });
+    document.addEventListener('submit', function (e) {
+        const form = formularioDe(e.target);
+        if (!form) { return; }
+        e.preventDefault();
+        cargarFiltros(form, urlFiltros(form));
+    });
+    document.addEventListener('click', function (e) {
+        const limpiar = e.target.closest('[data-limpiar-filtros]');
+        if (limpiar) {
+            const form = document.getElementById(limpiar.dataset.limpiarFiltros);
+            if (form) { e.preventDefault(); cargarFiltros(form, limpiar.href, true); }
+            return;
+        }
+        const enlace = e.target.closest('.paginacion-servidor a[href]');
+        if (!enlace || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+        const form = Array.from(document.querySelectorAll('form[data-filtro-vivo]')).find(function (f) {
+            return f.dataset.filtroVivo.split(/\s+/).some(function (id) { const b = document.getElementById(id); return b && b.contains(enlace); });
+        });
+        if (form) { e.preventDefault(); cargarFiltros(form, enlace.href); }
+    });
+    document.querySelectorAll('form[data-filtro-vivo]').forEach(iniciarFormularioVivo);
+
+    /*
+     * Detalle en ventana (2.0.5): <a href="seguimiento.php?id=…" data-detalle-modal> abre la misma
+     * pantalla de seguimiento (mismos permisos del servidor) dentro de una ventana, sin salir de la lista.
+     */
+    document.addEventListener('click', async function (e) {
+        const enlace = e.target.closest('a[data-detalle-modal]');
+        if (!enlace || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+        e.preventDefault();
+        let modal = document.getElementById('modalDetalle');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.className = 'modal-fondo';
+            modal.id = 'modalDetalle';
+            modal.hidden = true;
+            modal.innerHTML = '<div class="modal-caja modal-detalle" role="dialog" aria-modal="true" aria-labelledby="tituloDetalle">'
+                + '<div class="modal-cabecera"><h2 id="tituloDetalle">Detalle</h2>'
+                + '<div class="acciones-cabecera"><a class="btn btn-outline-sm" id="detalleCompleto" href="#">Abrir en pantalla completa</a>'
+                + '<button class="icon-btn-small" type="button" data-cerrar aria-label="Cerrar"><span class="material-symbols-outlined">close</span></button></div></div>'
+                + '<div class="modal-detalle-cuerpo" id="detalleCuerpo" tabindex="-1"></div></div>';
+            document.body.appendChild(modal);
+        }
+        const cuerpo = modal.querySelector('#detalleCuerpo');
+        cuerpo.innerHTML = '<p class="texto-pequeno">Cargando…</p>';
+        modal.querySelector('#detalleCompleto').href = enlace.href;
+        modal.querySelector('#tituloDetalle').textContent = enlace.dataset.titulo || 'Detalle';
+        abrirModal('modalDetalle');
+        try {
+            const r = await fetch(enlace.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+            if (r.redirected) { throw new Error('sesión'); }
+            const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+            const contenido = doc.getElementById('contenido');
+            if (!contenido) { throw new Error('sin contenido'); }
+            contenido.querySelectorAll('script, .page-header .btn').forEach(function (n) { n.remove(); });
+            cuerpo.replaceChildren.apply(cuerpo, Array.from(contenido.childNodes).map(function (n) { return document.adoptNode(n); }));
+            cuerpo.focus();
+        } catch (err) {
+            window.location.href = enlace.href;
+        }
+    });
+
     window.SIGSM = { post: post, aviso: aviso, abrirModal: abrirModal, cerrarModal: cerrarModal,
-        confirmar: confirmar, mostrarError: mostrarError, enviarFormulario: enviarFormulario, csrf: csrf };
+        confirmar: confirmar, mostrarError: mostrarError, enviarFormulario: enviarFormulario, csrf: csrf,
+        /** Vuelve a cargar los resultados de un formulario de filtros en vivo con la URL actual. */
+        recargarFiltros: function (form) { return cargarFiltros(form, window.location.href); } };
 })();
