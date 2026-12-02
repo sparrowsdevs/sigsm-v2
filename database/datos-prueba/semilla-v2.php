@@ -173,9 +173,10 @@ foreach ([
 ] as [$titulo, $cat, $conf]) {
     $archivo = 'doc_' . bin2hex(random_bytes(8)) . '.pdf';
     file_put_contents($carpeta . $archivo, pdfFicticio($titulo, $demo));
-    $pdo->prepare('INSERT INTO documento (titulo, descripcion, archivo_url, fecha_carga, id_categoria, id_usuario_carga, activo, confidencial)
-                   VALUES (:t, :d, :a, DATE_SUB(CURDATE(), INTERVAL 400 DAY), :c, :u, 1, :conf)')
-        ->execute([':t' => $titulo, ':d' => 'Documento de ejemplo con contenido ficticio.', ':a' => 'uploads/documentos/' . $archivo, ':c' => $cats[$cat] ?? array_values($cats)[0], ':u' => $ids['docs'], ':conf' => $conf]);
+    $pdo->prepare('INSERT INTO documento (titulo, descripcion, archivo_url, fecha_carga, id_categoria, id_usuario_carga, activo, confidencial, token_qr, token_qr_creado)
+                   VALUES (:t, :d, :a, DATE_SUB(CURDATE(), INTERVAL 400 DAY), :c, :u, 1, :conf, :qr, NOW())')
+        ->execute([':t' => $titulo, ':d' => 'Documento de ejemplo con contenido ficticio.', ':a' => 'uploads/documentos/' . $archivo, ':c' => $cats[$cat] ?? array_values($cats)[0], ':u' => $ids['docs'], ':conf' => $conf,
+                   ':qr' => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=')]);
     $docs[] = ['id' => (int) $pdo->lastInsertId(), 'cat' => $cats[$cat] ?? array_values($cats)[0], 'conf' => $conf];
 }
 $ok('Documentos: ' . count($docs) . ' PDF ficticios (1 confidencial)');
