@@ -22,7 +22,7 @@ $estilosExtra = $estilosExtra ?? [];
 
     <link rel="stylesheet" href="/Modulo%20Ambulancias/Vista/assets/css/panel-gestion.css">
     <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar.css">
-    <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/componentes-v2.css?v=2.0.2">
+    <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/componentes-v2.css?v=2.0.4">
     <?php foreach ($estilosExtra as $estilo): ?>
         <link rel="stylesheet" href="<?= esc($estilo) ?>">
     <?php endforeach; ?>

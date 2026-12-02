@@ -241,6 +241,7 @@ select.form-control { appearance: auto; }
    botones de acción, que no se achican, se salían del contenedor. Ahora el título ocupa el
    espacio flexible y las acciones bajan de línea cuando no entran. */
 #contenido .page-header { flex-wrap: wrap; }
-#contenido .page-header > div:first-child { flex: 1 1 320px; }
+/* flex-basis en auto: con la cabecera en columna (celular) una base de 320px se convertía en ALTO vacío */
+#contenido .page-header > div:first-child { flex: 1 1 auto; min-width: min(100%, 320px); }
 #contenido .page-header > .acciones-cabecera { flex: 0 1 auto; max-width: 100%; }
 #contenido .page-header .btn { white-space: nowrap; }
