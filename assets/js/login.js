@@ -122,7 +122,7 @@ formularioLogin.addEventListener('submit', async (evento) => {
     try {
         const datosFormulario = new FormData(formularioLogin);
 
-        const respuesta = await fetch('Servicios Comunes/Autenticacion/procesar-login.php', {
+        const respuesta = await fetch('/Servicios%20Comunes/Autenticacion/procesar-login.php', {
             method: 'POST',
             body: datosFormulario,
         });
@@ -156,4 +156,17 @@ document.addEventListener('mousemove', (evento) => {
     if (imagenFondo) {
         imagenFondo.style.transform = `scale(1.1) translate(${moverX}px, ${moverY}px)`;
     }
+});
+
+// Entorno de prueba: completar el formulario con un perfil ficticio
+document.querySelectorAll('.perfil-prueba').forEach((boton) => {
+    boton.addEventListener('click', () => {
+        const cedula = document.getElementById('cedula');
+        const clave = document.getElementById('contrasena');
+        cedula.value = boton.dataset.cedula;
+        clave.value = boton.dataset.clave;
+        cedula.dispatchEvent(new Event('input'));
+        clave.dispatchEvent(new Event('input'));
+        clave.focus();
+    });
 });

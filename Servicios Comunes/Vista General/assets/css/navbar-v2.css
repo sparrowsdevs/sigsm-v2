@@ -1,0 +1,36 @@
+/* Extras V2 de la barra de navegación (se cargan desde navbar.php en todas las pantallas). */
+:root { --warning: #8a5a00; --warning-bg: #fff4d6; }
+.saltar-contenido {
+    position: absolute; left: -9999px; top: 8px; z-index: 2000;
+    background: var(--primary-container); color: #fff; padding: 8px 12px; border-radius: var(--radius-sm);
+}
+.saltar-contenido:focus { left: 8px; }
+:focus-visible { outline: 2px solid var(--clinical-blue); outline-offset: 2px; }
+
+.contador-nav {
+    margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 9999px;
+    background: var(--error); color: #fff; font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.marca-entorno {
+    font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--warning); background: var(--warning-bg); border: 1px solid #f0d28a;
+    padding: 4px 10px; border-radius: 9999px;
+}
+.perfil-usuario { text-decoration: none; }
+/* La barra superior no debe quedar debajo de la barra lateral fija (escritorio) */
+@media (min-width: 768px) { .barra-superior { margin-left: 256px; } }
+
+/* ---------- Celulares: la barra superior debe caber en 360 px ----------
+   Causa del desfase horizontal: los bloques flex de la barra (menú, nombre+rol,
+   "Cerrar Sesión") no podían achicarse (min-width:auto) y superaban el ancho de la pantalla. */
+.superior-izquierda, .superior-derecha, .perfil-usuario, .perfil-usuario .info-usuario { min-width: 0; }
+@media (max-width: 767px) {
+    .barra-superior { gap: 8px; padding: 0 12px; }
+    .superior-derecha { gap: 10px; }
+    .perfil-usuario .info-usuario { max-width: 48vw; }
+    .perfil-usuario .nombre-usuario, .perfil-usuario .rol-usuario { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-cerrar-sesion { padding-left: 10px; }
+    /* El texto queda disponible para lectores de pantalla; se ve solo el ícono */
+    .texto-cerrar-sesion { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
