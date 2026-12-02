@@ -536,6 +536,10 @@ class SolicitudModelo
         $this->pdo->beginTransaction();
         try {
             $s = $this->bloquearPendiente($idSolicitud, $idUsuario, 'aprobar');
+            // 2.0.6: no se aprueba con datos inválidos (misma regla que el alta: la fecha no puede haber pasado)
+            if (strtotime((string) $s['fecha_hora_solicitada']) < time() - 5 * 60) {
+                throw new ReglaDeNegocioException('La fecha solicitada ya pasó. Corríjala desde «Ver detalle» o rechace la solicitud.');
+            }
 
             $this->pdo->prepare(
                 'UPDATE solicitud_traslado SET id_estado_solicitud = :e, id_usuario_resuelve = :u, fecha_resolucion = NOW(), observacion_resolucion = :o
@@ -608,6 +612,148 @@ class SolicitudModelo
             $this->registrarHistorial($idSolicitud, null, self::PENDIENTE, self::CANCELADA, null, $idUsuario, $motivo);
             Auditoria::registrar('solicitud.cancelar', 'solicitud_traslado', $idSolicitud, ['estado' => self::PENDIENTE], ['estado' => self::CANCELADA], $motivo);
             $this->pdo->commit();
+        } catch (Throwable $e) {
+            $this->pdo->rollBack();
+            $this->registrarAuditoriaPendiente();
+            throw $e;
+        }
+    }
+
+    /** 2.0.6: valores actuales de los campos modificables y banderas del tipo (para el formulario de edición). */
+    public function datosEditables(int $idSolicitud): array|false
+    {
+        $c = $this->pdo->prepare(
+            'SELECT s.id_prioridad, s.fecha_hora_solicitada, s.con_retorno, s.detalle_carga, s.observaciones, s.id_tipo_elemento, s.id_origen, s.id_destino,
+                    t.requiere_equipamiento, t.requiere_descripcion_carga, t.requiere_paciente
+               FROM solicitud_traslado s INNER JOIN tipo_traslado t ON t.id_tipo_traslado = s.id_tipo_traslado WHERE s.id_solicitud = :s'
+        );
+        $c->execute([':s' => $idSolicitud]);
+        return $c->fetch();
+    }
+
+    /**
+     * 2.0.6 — Modificación de una solicitud PENDIENTE por quien puede resolverla (antes de aprobarla).
+     *
+     * Campos modificables (operativos): prioridad, fecha y hora solicitadas, retorno, origen, destino,
+     * equipamiento (si el tipo lo requiere), descripción de la carga y observaciones.
+     * Campos protegidos (identificación, autoría y trazabilidad): código, tipo de traslado, paciente
+     * (CI, nombre, apellido), solicitante, área, fecha de creación, canal, estado y la marca/detalle
+     * de documentación confidencial (cambiar eso cambia quién puede verla).
+     * Mismas reglas que el alta; misma verificación que aprobar (pendiente y no propia, con bloqueo de fila).
+     * No cambia el estado ni genera traslados. Queda en el historial y en la auditoría (antes / después).
+     *
+     * @return array{cambios: list<string>}
+     */
+    public function modificarPendiente(int $idSolicitud, array $d, int $idUsuario): array
+    {
+        $motivo = $this->normalizarTexto($d['motivo'] ?? null, 500);
+        if ($motivo === null || mb_strlen($motivo) < 5) {
+            throw new ReglaDeNegocioException('Indique el motivo de la modificación (al menos 5 caracteres).');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $this->bloquearPendiente($idSolicitud, $idUsuario, 'modificar');
+            $act = $this->pdo->prepare(
+                'SELECT s.id_prioridad, s.fecha_hora_solicitada, s.con_retorno, s.detalle_carga, s.observaciones, s.id_tipo_elemento,
+                        s.id_origen, s.id_destino, t.requiere_equipamiento, t.requiere_descripcion_carga
+                   FROM solicitud_traslado s INNER JOIN tipo_traslado t ON t.id_tipo_traslado = s.id_tipo_traslado
+                  WHERE s.id_solicitud = :s'
+            );
+            $act->execute([':s' => $idSolicitud]);
+            $a = $act->fetch();
+
+            $prio = $this->pdo->prepare('SELECT nombre FROM prioridad WHERE id_prioridad = :p AND activo = 1');
+            $prio->execute([':p' => (int) ($d['id_prioridad'] ?? 0)]);
+            if ($prio->fetchColumn() === false) {
+                throw new ReglaDeNegocioException('Seleccione una prioridad válida.');
+            }
+            $fecha = $d['fecha_hora'] ?? null;
+            if (!$fecha instanceof DateTimeImmutable) {
+                throw new ReglaDeNegocioException('Indique la fecha y hora solicitadas (dd/mm/aaaa hh:mm).');
+            }
+            $fechaCambia = $fecha->format('Y-m-d H:i') !== substr((string) $a['fecha_hora_solicitada'], 0, 16);
+            if ($fechaCambia && $fecha->getTimestamp() < time() - 5 * 60) {
+                throw new ReglaDeNegocioException('La fecha y hora solicitadas no pueden estar en el pasado.');
+            }
+            if ($fecha->getTimestamp() > strtotime('+1 year')) {
+                throw new ReglaDeNegocioException('La fecha solicitada no puede superar un año de anticipación.');
+            }
+            $idElemento = $a['id_tipo_elemento'] === null ? null : (int) $a['id_tipo_elemento'];
+            if ($a['requiere_equipamiento']) {
+                $idElemento = (int) ($d['id_tipo_elemento'] ?? 0);
+                $e = $this->pdo->prepare('SELECT COUNT(*) FROM tipo_elemento WHERE id_tipo_elemento = :e');
+                $e->execute([':e' => $idElemento]);
+                if ((int) $e->fetchColumn() === 0) {
+                    throw new ReglaDeNegocioException('Indique el equipamiento que necesita el paciente.');
+                }
+            }
+            $detalle = trim((string) ($d['detalle_carga'] ?? ''));
+            if ($a['requiere_descripcion_carga'] && mb_strlen($detalle) < 3) {
+                throw new ReglaDeNegocioException('Describa qué se traslada.');
+            }
+            if (mb_strlen($detalle) > 500) {
+                throw new ReglaDeNegocioException('La descripción de la carga no puede superar 500 caracteres.');
+            }
+            $obs = trim((string) ($d['observaciones'] ?? ''));
+            if (mb_strlen($obs) > 1000) {
+                throw new ReglaDeNegocioException('Las observaciones no pueden superar 1000 caracteres.');
+            }
+            // Origen y destino: si no cambian, se conserva la misma ubicación (no se crean filas nuevas)
+            $ubic = function (array $u, int $actual, string $rotulo) use ($idUsuario): int {
+                if (($u['modo'] ?? '') === 'actual') {
+                    return $actual;
+                }
+                if (($u['modo'] ?? '') === 'institucional' && (int) ($u['id'] ?? 0) === $actual) {
+                    return $actual;
+                }
+                return $this->resolverUbicacion($u, $rotulo, $idUsuario);
+            };
+            $idOrigen = $ubic($d['origen'] ?? ['modo' => 'actual'], (int) $a['id_origen'], 'origen');
+            $idDestino = $ubic($d['destino'] ?? ['modo' => 'actual'], (int) $a['id_destino'], 'destino');
+            if ($idOrigen === $idDestino) {
+                throw new ReglaDeNegocioException('El origen y el destino no pueden ser el mismo lugar.');
+            }
+
+            $nombreUbic = function (int $id): string { $u = $this->ubicacionCompleta($id); return $u ? ($u['es_institucional'] ? $u['nombre'] : 'Dirección particular: ' . $u['nombre']) : (string) $id; };
+            $nombrePrio = function (int $id): string { $c = $this->pdo->prepare('SELECT nombre FROM prioridad WHERE id_prioridad = :p'); $c->execute([':p' => $id]); return (string) $c->fetchColumn(); };
+            $nuevo = [
+                'prioridad' => [(int) $a['id_prioridad'], (int) $d['id_prioridad'], $nombrePrio],
+                'fecha_hora' => [substr((string) $a['fecha_hora_solicitada'], 0, 16), $fecha->format('Y-m-d H:i'), null],
+                'con_retorno' => [(bool) $a['con_retorno'], !empty($d['con_retorno']), null],
+                'origen' => [(int) $a['id_origen'], $idOrigen, $nombreUbic],
+                'destino' => [(int) $a['id_destino'], $idDestino, $nombreUbic],
+                'equipamiento' => [$a['id_tipo_elemento'] === null ? null : (int) $a['id_tipo_elemento'], $idElemento, null],
+                'detalle_carga' => [(string) ($a['detalle_carga'] ?? ''), $detalle, null],
+                'observaciones' => [(string) ($a['observaciones'] ?? ''), $obs, null],
+            ];
+            $antes = $despues = [];
+            foreach ($nuevo as $campo => [$viejo, $valor, $leer]) {
+                if ($viejo !== $valor) {
+                    $antes[$campo] = $leer ? $leer($viejo) : $viejo;
+                    $despues[$campo] = $leer ? $leer($valor) : $valor;
+                }
+            }
+            if ($despues === []) {
+                throw new ReglaDeNegocioException('No hay cambios para guardar.');
+            }
+            $especial = $this->fechaEspecial($fecha);
+            $this->pdo->prepare(
+                'UPDATE solicitud_traslado SET id_prioridad = :p, fecha_hora_solicitada = :f, con_retorno = :r, id_origen = :o, id_destino = :de,
+                        id_tipo_elemento = :el, detalle_carga = :dc, observaciones = :ob, id_fecha_especial = :fe, nombre_fecha_especial = :nfe
+                  WHERE id_solicitud = :s'
+            )->execute([
+                ':p' => (int) $d['id_prioridad'], ':f' => $fecha->format('Y-m-d H:i:s'), ':r' => !empty($d['con_retorno']) ? 1 : 0,
+                ':o' => $idOrigen, ':de' => $idDestino, ':el' => $idElemento, ':dc' => $detalle !== '' ? $detalle : null,
+                ':ob' => $obs !== '' ? $obs : null, ':fe' => $especial ? (int) $especial['id_fecha_especial'] : null,
+                ':nfe' => $especial ? $especial['nombre'] : null, ':s' => $idSolicitud,
+            ]);
+            $rotulos = ['prioridad' => 'prioridad', 'fecha_hora' => 'fecha y hora', 'con_retorno' => 'retorno', 'origen' => 'origen', 'destino' => 'destino',
+                        'equipamiento' => 'equipamiento', 'detalle_carga' => 'carga', 'observaciones' => 'observaciones'];
+            $lista = implode(', ', array_map(static fn ($c) => $rotulos[$c], array_keys($despues)));
+            $this->registrarHistorial($idSolicitud, null, self::PENDIENTE, self::PENDIENTE, null, $idUsuario, "Datos modificados ($lista). Motivo: $motivo");
+            Auditoria::registrar('solicitud.modificar', 'solicitud_traslado', $idSolicitud, $antes, $despues, $motivo);
+            $this->pdo->commit();
+            return ['cambios' => array_keys($despues), 'descripcion' => $lista];
         } catch (Throwable $e) {
             $this->pdo->rollBack();
             $this->registrarAuditoriaPendiente();
