@@ -46,6 +46,21 @@ class AccesoPublico
     }
 
     /**
+     * URL pública del QR de UN documento (2.0.7): el token del documento es el único dato de la URL.
+     * Usa la URL base configurada (dominio HTTPS real); solo si falta, la del pedido actual.
+     */
+    public static function urlDocumento(string $tokenQr): string
+    {
+        if (URL_BASE_PUBLICA !== '') {
+            $base = rtrim(URL_BASE_PUBLICA, '/');
+        } else {
+            $esquema = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+            $base = $esquema . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+        }
+        return $base . '/Modulo%20Documentacion/Vista/documento.php?d=' . rawurlencode($tokenQr);
+    }
+
+    /**
      * Indica si la URL apunta a un servidor local (localhost / 127.0.0.1),
      * en cuyo caso el celular del paciente no podría abrirla.
      */

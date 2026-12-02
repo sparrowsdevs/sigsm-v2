@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
+require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
 
 const CARPETA_UPLOADS = __DIR__ . '/../uploads/documentos/';
 const TAMANIO_MAXIMO_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -74,13 +75,27 @@ switch ($accion) {
     case 'crear':
         exigirPermisoDocumento($confidencial);
         $validarDatos();
+        // 1) Se valida y guarda el PDF. 2) Solo si quedó guardado, se registra con su token QR (misma fila)
+        //    y la auditoría, en una transacción. Si algo falla, se revierte y se borra el archivo guardado.
         $ruta = procesarArchivoSubido($_FILES['archivo'] ?? ['error' => UPLOAD_ERR_NO_FILE]);
-        $id = $modelo->crear([
-            'titulo' => $titulo, 'descripcion' => $descripcion !== '' ? $descripcion : null, 'archivo_url' => $ruta,
-            'id_categoria' => $idCategoria, 'id_usuario_carga' => $auth->idUsuario(), 'confidencial' => $confidencial,
+        $pdo = Conexion::obtenerConexion();
+        $pdo->beginTransaction();
+        try {
+            $nuevo = $modelo->crear([
+                'titulo' => $titulo, 'descripcion' => $descripcion !== '' ? $descripcion : null, 'archivo_url' => $ruta,
+                'id_categoria' => $idCategoria, 'id_usuario_carga' => $auth->idUsuario(), 'confidencial' => $confidencial,
+            ]);
+            Auditoria::registrar('documento.crear', 'documento', $nuevo['id'], null, ['titulo' => $titulo, 'confidencial' => $confidencial, 'id_categoria' => $idCategoria, 'qr' => 'generado']);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            @unlink(__DIR__ . '/../' . $ruta);
+            throw $e;
+        }
+        Http::json(true, 'Documento cargado correctamente. Su código QR quedó generado.', [
+            'id_documento' => $nuevo['id'],
+            'url_qr' => $confidencial ? null : AccesoPublico::urlDocumento($nuevo['token_qr']),
         ]);
-        Auditoria::registrar('documento.crear', 'documento', $id, null, ['titulo' => $titulo, 'confidencial' => $confidencial, 'id_categoria' => $idCategoria]);
-        Http::json(true, 'Documento cargado correctamente.');
 
     case 'actualizar':
         $actual = $modelo->buscarPorId($idDocumento);
