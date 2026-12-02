@@ -717,6 +717,91 @@ prueba('Edición: una solicitud ya aprobada no se modifica', ($j['exito'] ?? tru
 [$c] = api('10000003', $SOL, $mod, 'token-falso');
 prueba('Edición: sin token CSRF válido se rechaza (403)', $c === 403);
 
+// ======================================================================
+seccion('15. Versión 2.0.7: código QR propio por documento');
+// ======================================================================
+$PAG = '/Modulo%20Documentacion/Vista/documento.php';
+$carpetaUp = __DIR__ . '/../Modulo Documentacion/uploads/documentos';
+$contarPdf = static fn(): int => count(glob($carpetaUp . '/doc_*.pdf') ?: []);
+$pdfA = tempnam(sys_get_temp_dir(), 'pdf'); file_put_contents($pdfA, "%PDF-1.4\n% documento A 2.0.7\n%%EOF");
+$pdfB = tempnam(sys_get_temp_dir(), 'pdf'); file_put_contents($pdfB, "%PDF-1.4\n% documento B 2.0.7, otro contenido\n%%EOF");
+$antes = $contarPdf();
+[, $jA] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Preparación QR A', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfA, 'application/pdf', 'a.pdf')]);
+[, $jB] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Preparación QR B', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfB, 'application/pdf', 'b.pdf')]);
+$idA = (int) ($jA['id_documento'] ?? 0); $idB = (int) ($jB['id_documento'] ?? 0);
+$tA = (string) uno('SELECT token_qr FROM documento WHERE id_documento = :d', [':d' => $idA]);
+$tB = (string) uno('SELECT token_qr FROM documento WHERE id_documento = :d', [':d' => $idB]);
+prueba('Carga: el PDF se guarda y el QR se genera automáticamente', ($jA['exito'] ?? false) && $idA > 0 && preg_match('/^[A-Za-z0-9_-]{43}$/', $tA) === 1 && $contarPdf() === $antes + 2);
+prueba('Cada documento recibe un QR distinto', $tB !== '' && $tA !== $tB);
+prueba('El token es único en la base (índice UNIQUE)', (int) uno("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'documento' AND index_name = 'uq_documento_token_qr' AND non_unique = 0") === 1
+    && (int) uno('SELECT COUNT(*) - COUNT(DISTINCT token_qr) FROM documento WHERE token_qr IS NOT NULL') === 0);
+$urlEsperada = rtrim((string) getenv('SIGSM_URL_BASE'), '/') . $PAG . '?d=' . $tA;
+prueba('La respuesta de la carga trae la URL del QR (dominio configurado, solo el token)', ($jA['url_qr'] ?? '') === $urlEsperada && !preg_match('/[?&]id=|uploads|doc_[a-f0-9]/', $urlEsperada));
+$filaA = $pdo->query("SELECT token_qr, token_qr_creado FROM documento WHERE id_documento = $idA")->fetch();
+$pdo->exec("UPDATE documento SET titulo = 'Preparación QR A' WHERE id_documento = $idA");
+prueba('El token queda guardado (persistencia, con fecha de creación)', $filaA['token_qr'] === $tA && $filaA['token_qr_creado'] !== null);
+[, $jE] = api('10000010', $DOC, ['accion' => 'actualizar', 'id_documento' => $idA, 'titulo' => 'Preparación QR A', 'descripcion' => 'editado', 'id_categoria' => 1]);
+prueba('Editar el documento no cambia su QR (los impresos siguen sirviendo)', ($jE['exito'] ?? false) && uno("SELECT token_qr FROM documento WHERE id_documento = $idA") === $tA);
+[, $html] = http('10000010', 'GET', '/Modulo%20Documentacion/Vista/panel-documentacion.php');
+prueba('Panel: «Mostrar QR» en la tarjeta del documento, con su URL', str_contains($html, 'data-qr-documento') && str_contains($html, htmlspecialchars($urlEsperada, ENT_QUOTES)) && str_contains($html, 'id="modalQrDocumento"'));
+[, $html] = http('10000010', 'GET', '/Modulo%20Documentacion/Vista/cargar-documento.php');
+prueba('Carga de archivos: «Mostrar QR» en la fila del documento', str_contains($html, 'Mostrar QR del documento') && str_contains($html, htmlspecialchars($urlEsperada, ENT_QUOTES)));
+[$c, $html] = http('anon', 'GET', "$PAG?d=$tA");
+prueba('Página pública del documento: sin sesión, muestra solo ese documento', $c === 200 && str_contains($html, 'Preparación QR A') && !str_contains($html, 'Preparación QR B') && str_contains($html, "servir-documento.php?d=$tA&amp;accion=descargar"));
+[$c, $cuerpo, $cab] = http('anon', 'GET', "$SERV?d=$tA&accion=ver");
+prueba('Ver el PDF por el QR (inline)', $c === 200 && $cuerpo === file_get_contents($pdfA) && stripos($cab, 'Content-Disposition: inline') !== false);
+[$c, $cuerpo, $cab] = http('anon', 'GET', "$SERV?d=$tA&accion=descargar");
+prueba('Descargar el PDF por el QR (attachment)', $c === 200 && $cuerpo === file_get_contents($pdfA) && stripos($cab, 'Content-Disposition: attachment') !== false);
+prueba('Los accesos por QR quedan auditados, sin IP ni navegador del paciente', (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion IN ('documento.qr.ver','documento.qr.descargar') AND id_entidad = :d AND ip IS NULL AND user_agent IS NULL AND id_usuario IS NULL", [':d' => $idA]) >= 2);
+$inv0 = (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion = 'documento.qr.token_invalido'");
+$rechazados = 0;
+foreach (['', 'abc', str_repeat('A', 43), substr($tA, 0, 42) . ($tA[42] === 'A' ? 'B' : 'A'), $tA . 'x', '../../uploads/documentos/x', "' OR 1=1 -- "] as $malo) {
+    [$c1, $b1] = http('anon', 'GET', "$SERV?d=" . rawurlencode($malo));
+    [$c2] = http('anon', 'GET', "$PAG?d=" . rawurlencode($malo));
+    $rechazados += (int) ($c1 === 404 && !str_starts_with($b1, '%PDF') && $c2 === 404);
+}
+prueba('Tokens inválidos, alterados o con rutas se rechazan (404) y se auditan', $rechazados === 7 && (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion = 'documento.qr.token_invalido'") >= $inv0 + 14);
+[$c, $cuerpo, $cab] = http('anon', 'GET', "$SERV?d=$tA&id=$idB&accion=ver");
+prueba('Cambiar «id» en la URL no da acceso a otro documento (se entrega solo el del token)', $c === 200 && $cuerpo === file_get_contents($pdfA));
+[$c] = http('anon', 'GET', "$SERV?id=$idB");
+prueba('Sin token ni sesión, un id secuencial no da acceso (403)', $c === 403);
+[$c] = http('anon', 'GET', "$SERV?d[]=$tA");
+prueba('Parámetro con formato inesperado se rechaza', $c === 404);
+api('10000010', $DOC, ['accion' => 'suspender', 'id_documento' => $idB]);
+[$c] = http('anon', 'GET', "$SERV?d=$tB");
+[$c2] = http('anon', 'GET', "$PAG?d=$tB");
+prueba('Documento suspendido: su QR deja de entregar el PDF (404)', $c === 404 && $c2 === 404);
+api('10000010', $DOC, ['accion' => 'reactivar', 'id_documento' => $idB]);
+[$c] = http('anon', 'GET', "$SERV?d=$tB");
+prueba('Reactivado: el mismo QR vuelve a funcionar', $c === 200);
+$tC = (string) uno('SELECT token_qr FROM documento WHERE id_documento = :d', [':d' => $docConf]);
+[$c] = http('anon', 'GET', "$SERV?d=$tC");
+[$c2, $html2] = http('anon', 'GET', "$PAG?d=$tC");
+prueba('Confidencial: tiene token (migración) pero el QR no da acceso (404)', preg_match('/^[A-Za-z0-9_-]{43}$/', $tC) === 1 && $c === 404 && $c2 === 404
+    && !str_contains($html2, (string) uno('SELECT titulo FROM documento WHERE id_documento = :d', [':d' => $docConf])));
+[, $html] = http('10000014', 'GET', '/Modulo%20Documentacion/Vista/panel-documentacion.php');
+[, $html3] = http('10000014', 'GET', '/Modulo%20Documentacion/Vista/cargar-documento.php');
+prueba('Confidencial: ninguna pantalla muestra su QR', !str_contains($html . $html3, $tC));
+[$c] = http('anon', 'GET', '/Modulo%20Documentacion/Vista/parcial-qr-documento.php');
+prueba('El parcial del modal no expone datos ni errores al abrirse directo', $c === 200 || $c === 403 || $c === 404);
+// Reversión: se fuerza una falla al registrar (después de guardar el PDF) con una restricción CHECK temporal
+$migra = new PDO('mysql:host=' . getenv('SIGSM_DB_HOST') . ';dbname=' . getenv('SIGSM_DB_NAME') . ';charset=utf8mb4', getenv('SIGSM_MIGRA_USER'), getenv('SIGSM_MIGRA_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$disparador = false;
+try {
+    $migra->exec("ALTER TABLE documento ADD CONSTRAINT chk_prueba_falla_qr CHECK (titulo <> 'Falla forzada QR')");
+    $disparador = true;
+} catch (Throwable $e) {
+    echo "  (no se pudo crear la restricción de prueba: {$e->getMessage()})\n";
+}
+$antes = $contarPdf(); $filas = (int) uno('SELECT COUNT(*) FROM documento');
+[$c, $jF] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Falla forzada QR', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfA, 'application/pdf', 'f.pdf')]);
+if ($disparador) { $migra->exec('ALTER TABLE documento DROP CHECK chk_prueba_falla_qr'); }
+prueba('Si falla el registro: se revierte, no queda QR ni fila ni archivo huérfano', $disparador && ($jF['exito'] ?? true) === false && $contarPdf() === $antes
+    && (int) uno('SELECT COUNT(*) FROM documento') === $filas && (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion = 'documento.crear' AND despues LIKE '%Falla forzada QR%'") === 0);
+$antes = $contarPdf();
+[, $jN] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Sin PDF', 'id_categoria' => 1]);
+prueba('Sin PDF guardado no hay documento ni QR', ($jN['exito'] ?? true) === false && (int) uno("SELECT COUNT(*) FROM documento WHERE titulo = 'Sin PDF'") === 0 && $contarPdf() === $antes);
+
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
     echo "  - $f\n";
