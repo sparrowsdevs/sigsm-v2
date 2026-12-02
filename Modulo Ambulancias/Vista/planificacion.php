@@ -51,7 +51,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <div class="kpi-grid">
-    <?php foreach ([['POR_ASIGNAR', 'Por asignar', 'pending_actions', 'bg-error-light'], ['ASIGNADO', 'Asignados', 'event_available', 'bg-blue-light'], ['EN_CURSO', 'En curso', 'local_shipping', 'bg-tertiary']] as [$c, $t, $i, $bg]): ?>
+    <?php foreach ([['POR_ASIGNAR', 'Por asignar', 'pending_actions', 'bg-error-light'], ['ASIGNADO', 'Asignados', 'event_available', 'bg-verde'], ['EN_CURSO', 'En curso', 'local_shipping', 'bg-azul']] as [$c, $t, $i, $bg]): ?>
         <a class="kpi-card hover-primary" href="?estado=<?= $c ?>">
             <span class="material-symbols-outlined bg-icon"><?= $i ?></span>
             <div class="kpi-header"><h3><?= $t ?></h3><div class="kpi-icon-container <?= $bg ?>"><span class="material-symbols-outlined"><?= $i ?></span></div></div>
@@ -61,14 +61,15 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <section class="table-section">
-    <form class="filtros-linea" method="get">
+    <form class="filtros-linea" method="get" id="filtrosPlanificacion" data-filtro-vivo="resultadosPlanificacion">
         <div class="form-group"><label class="form-label" for="fEstado">Estado</label>
             <select class="form-control" id="fEstado" name="estado"><option value="">Activos (por asignar, asignados y en curso)</option>
                 <?php foreach ($estados as $c => $n): ?><option value="<?= esc($c) ?>"<?= $filtro['estado'] === $c ? ' selected' : '' ?>><?= esc($n) ?></option><?php endforeach; ?>
             </select></div>
         <div class="form-group"><label class="form-label" for="fDesde">Desde</label><input class="form-control" type="date" id="fDesde" name="desde" value="<?= esc($filtro['desde']) ?>" <?= Fechas::atributos(true) ?>></div>
-        <div class="form-group"><button class="btn btn-outline-sm" type="submit">Aplicar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-outline-sm solo-sin-js" type="submit">Aplicar</button><a class="btn btn-outline-sm" href="planificacion.php" data-limpiar-filtros="filtrosPlanificacion">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosPlanificacion">
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Traslado</th><th>Tipo</th><th>Origen → destino</th><th>Franja</th><th>Unidad</th><th>Personal</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
@@ -113,6 +114,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </table>
     </div>
     <?= $paginacion->html('traslado(s)', $filtro) ?>
+    </div>
 </section>
 
 <?php if ($esGestor): ?>
