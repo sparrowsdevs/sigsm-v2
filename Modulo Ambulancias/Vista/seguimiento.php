@@ -49,6 +49,12 @@ if (!$permitido) {
 $verConfidencial = $s['contiene_confidencial'] && Autorizacion::dentroDeAlcance('traslados.confidencial.ver', (int) $s['id_usuario_solicita'], $s['id_area_solicitante'] === null ? null : (int) $s['id_area_solicitante']);
 $confidencial = $verConfidencial ? $modelo->detalleConfidencial($id) : false;
 $historial = $modelo->historial($id);
+// 2.0.6: edición previa a la aprobación (mismas condiciones que aprobar: pendiente, dentro del alcance y no propia)
+$puedeModificar = $s['estado_codigo'] === 'PENDIENTE'
+    && (int) $s['id_usuario_solicita'] !== $yo
+    && Autorizacion::dentroDeAlcance('traslados.solicitud.aprobar', (int) $s['id_usuario_solicita'], $s['id_area_solicitante'] === null ? null : (int) $s['id_area_solicitante']);
+$editable = $puedeModificar ? $modelo->datosEditables($id) : false;
+$scriptsExtra = ['/Modulo%20Ambulancias/Vista/assets/js/solicitud-edicion.js'];
 $entregas = $modelo->entregas($id);
 $ids = $modelo->idsUbicaciones($id);
 $origen = $modelo->ubicacionCompleta((int) $ids['id_origen']);
@@ -95,6 +101,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
                     <div class="span-2"><dt>Resolución</dt><dd>Registrada en V1, sin circuito de aprobación (no se registra aprobador).</dd></div>
                 <?php endif; ?>
             </dl>
+            <?php if ($editable): require __DIR__ . '/parcial-edicion-solicitud.php'; endif; ?>
         </section>
 
         <?php if ($s['contiene_confidencial']): ?>
@@ -142,7 +149,8 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             <?php foreach ($historial as $h):
                 $codigo = $h['sol_codigo'] ?? $h['tr_codigo'];
                 $clase = match ($codigo) { 'RECHAZADA', 'CANCELADA', 'CANCELADO' => 'dot-error', 'FINALIZADO', 'APROBADA' => 'dot-success', 'PENDIENTE' => 'dot-gris', default => '' };
-                $titulo = $h['sol_nombre'] ? 'Solicitud: ' . $h['sol_nombre'] : 'Traslado: ' . $h['tr_nombre']; ?>
+                $titulo = $h['sol_nombre'] ? 'Solicitud: ' . $h['sol_nombre'] : 'Traslado: ' . $h['tr_nombre'];
+                if ($h['sol_codigo'] === 'PENDIENTE' && $h['estado_anterior'] === 'PENDIENTE') { $titulo = 'Solicitud: datos modificados'; $h['estado_anterior'] = null; $clase = 'dot-info'; } ?>
                 <div class="timeline-item">
                     <div class="timeline-line"></div>
                     <div class="timeline-dot <?= $clase ?>"><span class="material-symbols-outlined">fiber_manual_record</span></div>

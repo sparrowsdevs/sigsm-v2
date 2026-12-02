@@ -62,6 +62,8 @@ function bloqueUbicacion(string $clave, string $titulo, array $ubicaciones): voi
 
 require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 ?>
+<?php /* 2.0.6: sin tarjeta «Resumen»; encabezado, avisos y formulario en una columna centrada */ ?>
+<div class="contenedor-solicitud">
 <div class="page-header">
     <div>
         <div class="breadcrumb">
@@ -70,7 +72,10 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             <span class="active">Nueva solicitud</span>
         </div>
         <h1 class="page-title">Nueva Solicitud de Traslado</h1>
-        <p class="page-subtitle">Complete los datos. La solicitud quedará pendiente hasta que un responsable la apruebe.</p>
+        <p class="page-subtitle">Complete los datos. La solicitud quedará <strong>pendiente de aprobación</strong> hasta que un responsable la resuelva.</p>
+        <p class="datos-solicitante"><span class="material-symbols-outlined" aria-hidden="true">badge</span>
+            <span>Solicitante: <strong><?= esc(trim($_SESSION['nombre'] . ' ' . $_SESSION['apellido'])) ?></strong></span>
+            <span>Área: <strong><?= esc($areaUsuario ?? 'Sin área asignada') ?></strong></span></p>
     </div>
 </div>
 
@@ -80,7 +85,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
     <a href="mis-solicitudes.php">Ir a Mis solicitudes</a>
 </div>
 
-<form id="transfer-form" class="form-grid" novalidate>
+<form id="transfer-form" class="form-solicitud" novalidate>
     <input type="hidden" name="accion" value="crear">
     <div class="col-main">
         <section class="card">
@@ -202,21 +207,6 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             </button>
         </div>
     </div>
-
-    <div class="col-side">
-        <section class="summary-card">
-            <h3>Resumen</h3>
-            <ul class="summary-list">
-                <li><span>Estado inicial:</span> <span class="val">Pendiente de aprobación</span></li>
-                <li><span>Fecha de creación:</span> <span class="val">Hoy, <?= esc(date('d/m/Y')) ?></span></li>
-                <li><span>Solicitante:</span> <span class="val"><?= esc(trim($_SESSION['nombre'] . ' ' . $_SESSION['apellido'])) ?></span></li>
-                <li><span>Área:</span> <span class="val"><?= esc($areaUsuario ?? 'Sin área asignada') ?></span></li>
-            </ul>
-            <button class="btn btn-action" id="btnRegistrar" type="submit">
-                <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">send</span>
-                Enviar solicitud
-            </button>
-        </section>
-    </div>
 </form>
+</div>
 <?php require __DIR__ . '/../../Servicios Comunes/Vista General/pie.php'; ?>

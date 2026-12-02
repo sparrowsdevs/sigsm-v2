@@ -35,7 +35,7 @@ if (Autorizacion::puede('traslados.solicitud.aprobar')) {
     }
 }
 ?>
-<link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar-v2.css?v=2.0.5">
+<link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar-v2.css?v=2.0.6">
 <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
 <aside class="barra-lateral" id="menu-lateral">
     <div class="encabezado-lateral">

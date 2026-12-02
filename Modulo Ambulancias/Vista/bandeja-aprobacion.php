@@ -14,6 +14,7 @@ $auth = new AuthController();
 $auth->protegerVista('traslados.solicitud.aprobar');
 $paginaActual = 'bandeja';
 $tituloPagina = 'Bandeja de aprobación';
+$scriptsExtra = ['/Modulo%20Ambulancias/Vista/assets/js/solicitud-edicion.js'];   // edición desde «Ver detalle» (2.0.6)
 
 $modelo = new SolicitudModelo();
 $p = [];

@@ -196,7 +196,8 @@
     }
 
     function formularioDe(el) { return el && el.closest ? el.closest('form[data-filtro-vivo]') : null; }
-    const esTexto = function (el) { return el.matches('input[type=text], input[type=search], input:not([type]), input[type=number]'); };
+    // El texto visible del calendario (calendario.js) no filtra al tipear: filtra el campo oculto al confirmar la fecha
+    const esTexto = function (el) { return el.matches('input[type=text], input[type=search], input:not([type]), input[type=number]') && !el.hasAttribute('data-calendario-texto'); };
 
     document.addEventListener('input', function (e) {
         const form = formularioDe(e.target);
@@ -237,10 +238,15 @@
      * Detalle en ventana (2.0.5): <a href="seguimiento.php?id=…" data-detalle-modal> abre la misma
      * pantalla de seguimiento (mismos permisos del servidor) dentro de una ventana, sin salir de la lista.
      */
-    document.addEventListener('click', async function (e) {
+    let ultimoDetalle = null;
+    document.addEventListener('click', function (e) {
         const enlace = e.target.closest('a[data-detalle-modal]');
         if (!enlace || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
         e.preventDefault();
+        cargarDetalle(enlace.href, enlace.dataset.titulo || 'Detalle', true);
+    });
+    async function cargarDetalle(href, titulo, abrir) {
+        ultimoDetalle = { href: href, titulo: titulo };
         let modal = document.getElementById('modalDetalle');
         if (!modal) {
             modal = document.createElement('div');
@@ -255,26 +261,30 @@
             document.body.appendChild(modal);
         }
         const cuerpo = modal.querySelector('#detalleCuerpo');
-        cuerpo.innerHTML = '<p class="texto-pequeno">Cargando…</p>';
-        modal.querySelector('#detalleCompleto').href = enlace.href;
-        modal.querySelector('#tituloDetalle').textContent = enlace.dataset.titulo || 'Detalle';
-        abrirModal('modalDetalle');
+        if (abrir) { cuerpo.innerHTML = '<p class="texto-pequeno">Cargando…</p>'; }
+        modal.querySelector('#detalleCompleto').href = href;
+        modal.querySelector('#tituloDetalle').textContent = titulo;
+        if (abrir) { abrirModal('modalDetalle'); }
         try {
-            const r = await fetch(enlace.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+            const r = await fetch(href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
             if (r.redirected) { throw new Error('sesión'); }
             const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
             const contenido = doc.getElementById('contenido');
             if (!contenido) { throw new Error('sin contenido'); }
             contenido.querySelectorAll('script, .page-header .btn').forEach(function (n) { n.remove(); });
             cuerpo.replaceChildren.apply(cuerpo, Array.from(contenido.childNodes).map(function (n) { return document.adoptNode(n); }));
-            cuerpo.focus();
+            // Componentes que se inician sobre contenido nuevo (p. ej. calendario en español del formulario de edición)
+            document.dispatchEvent(new CustomEvent('sigsm:actualizado', { detail: { ids: ['detalleCuerpo'] } }));
+            if (abrir) { cuerpo.focus(); }
         } catch (err) {
-            window.location.href = enlace.href;
+            window.location.href = href;
         }
-    });
+    }
 
     window.SIGSM = { post: post, aviso: aviso, abrirModal: abrirModal, cerrarModal: cerrarModal,
         confirmar: confirmar, mostrarError: mostrarError, enviarFormulario: enviarFormulario, csrf: csrf,
         /** Vuelve a cargar los resultados de un formulario de filtros en vivo con la URL actual. */
-        recargarFiltros: function (form) { return cargarFiltros(form, window.location.href); } };
+        recargarFiltros: function (form) { return cargarFiltros(form, window.location.href); },
+        /** Vuelve a cargar la ventana de detalle abierta (después de guardar cambios en ella). */
+        recargarDetalle: function () { return ultimoDetalle ? cargarDetalle(ultimoDetalle.href, ultimoDetalle.titulo, false) : null; } };
 })();
