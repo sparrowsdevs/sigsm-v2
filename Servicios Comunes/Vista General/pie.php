@@ -1,0 +1,13 @@
+<?php
+/* Cierre común de las pantallas internas. Variables: $scriptsExtra (rutas absolutas). */
+$scriptsExtra = $scriptsExtra ?? [];
+?>
+    </main>
+</div>
+<div class="aviso-flotante" id="aviso" role="status" aria-live="polite" hidden></div>
+<script src="/Servicios%20Comunes/Vista%20General/assets/js/sigsm.js?v=2.0.2"></script>
+<?php foreach ($scriptsExtra as $script): ?>
+<script src="<?= esc($script) ?>"></script>
+<?php endforeach; ?>
+</body>
+</html>

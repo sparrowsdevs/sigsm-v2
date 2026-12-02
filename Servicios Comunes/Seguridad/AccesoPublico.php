@@ -19,7 +19,8 @@ class AccesoPublico
      */
     public static function tokenValido(?string $tokenRecibido): bool
     {
-        if ($tokenRecibido === null || $tokenRecibido === '') {
+        // Sin token configurado el acceso público queda deshabilitado
+        if (TOKEN_ACCESO_PUBLICO === '' || $tokenRecibido === null || $tokenRecibido === '') {
             return false;
         }
         return hash_equals(TOKEN_ACCESO_PUBLICO, $tokenRecibido);

@@ -1,54 +1,37 @@
 <?php
 /**
- * Endpoint AJAX: recibe cédula + contraseña vía POST ,
- * procesa el login mediante AuthController y devuelve el resultado en JSON.
- * Consumido por el fetch() del formulario en index.php.
+ * Endpoint AJAX de inicio de sesión: recibe cédula + contraseña por POST y
+ * devuelve JSON. Sin sesión previa (no aplica CSRF de personal).
  */
 declare(strict_types=1);
 
-header('Content-Type: application/json; charset=utf-8');
-
 require_once __DIR__ . '/AuthController.php';
 
-// Solo se acepta método POST
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode([
-        'exito'   => false,
-        'mensaje' => 'Método no permitido.',
-    ]);
-    exit;
+Http::manejarErroresJson('login');
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    Http::json(false, 'Método no permitido.', [], 405);
 }
 
-$cedula     = trim($_POST['cedula'] ?? '');
-$contrasena = $_POST['contrasena'] ?? '';
+$cedula = trim((string) ($_POST['cedula'] ?? ''));
+$contrasena = (string) ($_POST['contrasena'] ?? '');
 
-// Validación básica de campos vacíos antes de tocar la base de datos
 if ($cedula === '' || $contrasena === '') {
-    echo json_encode([
-        'exito'   => false,
-        'mensaje' => 'Debe completar cédula y contraseña.',
-    ]);
-    exit;
+    Http::json(false, 'Debe completar cédula y contraseña.');
+}
+if (!preg_match('/^\d{7,8}$/', $cedula) || strlen($contrasena) > 200) {
+    Http::json(false, 'Cédula o contraseña incorrectas, o cuenta no habilitada.');
 }
 
 $auth = new AuthController();
 $resultado = $auth->iniciarSesion($cedula, $contrasena);
-
 if (!$resultado['exito']) {
-    echo json_encode([
-        'exito'   => false,
-        'mensaje' => $resultado['mensaje'],
-    ]);
-    exit;
+    Http::json(false, $resultado['mensaje']);
 }
 
-// Todos los roles (Administrador y Usuario Básico) ingresan al Panel de Documentación.
-// Ruta relativa a la raíz del proyecto, donde vive index.php.
-$redireccion = 'Modulo Documentacion/Vista/panel-documentacion.php';
+$volver = Http::rutaInternaSegura(is_string($_POST['volver'] ?? null) ? $_POST['volver'] : null);
+$destino = !empty($_SESSION['debe_cambiar_contrasena'])
+    ? '/Servicios%20Comunes/Vista%20General/mi-cuenta.php?cambio=1'
+    : ($volver ?? '/Servicios%20Comunes/Vista%20General/inicio.php');
 
-echo json_encode([
-    'exito'       => true,
-    'mensaje'     => $resultado['mensaje'],
-    'redireccion' => $redireccion,
-]);
+Http::json(true, $resultado['mensaje'], ['redireccion' => $destino]);

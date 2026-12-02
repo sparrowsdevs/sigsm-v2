@@ -1,17 +1,22 @@
 <?php
 /**
- * Si el usuario ya tiene una sesión activa, se lo redirige directo
- * al panel correspondiente sin mostrar el formulario nuevamente.
+ * Inicio de sesión. Si ya hay una sesión válida se redirige al Inicio (o a la
+ * página que el usuario intentaba abrir, si es una ruta interna segura).
  */
 require_once __DIR__ . '/Servicios Comunes/Autenticacion/AuthController.php';
 
 $auth = new AuthController();
+$volver = Http::rutaInternaSegura(is_string($_GET['volver'] ?? null) ? $_GET['volver'] : null);
 
 if ($auth->sesionActiva()) {
-    // Todos los roles ingresan al Panel de Documentación
-    header('Location: Modulo Documentacion/Vista/panel-documentacion.php');
+    header('Location: ' . ($volver ?? '/Servicios%20Comunes/Vista%20General/inicio.php'));
     exit;
 }
+$avisoLogin = $_SESSION['aviso_login'] ?? null;
+unset($_SESSION['aviso_login']);
+$usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/datos-prueba/usuarios-prueba.php')
+    ? require __DIR__ . '/database/datos-prueba/usuarios-prueba.php'
+    : [];
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -39,12 +44,13 @@ if ($auth->sesionActiva()) {
                 <div class="encabezado-tarjeta">
                     <img alt="Hospital de Clínicas Dr. Manuel Quintela" class="logo-marca" src="./img/logosigsm.png">
                     <h1 class="titulo-login">Inicio de Sesión</h1>
-                    <p class="subtitulo">Módulo de Gestión Documental</p>
+                    <p class="subtitulo">Sistema de Gestión de Servicios Médicos</p>
                 </div>
 
                 <form class="formulario-login" id="formularioLogin">
 
-                    <div class="mensaje-error" id="mensajeError" role="alert" style="display: none;"></div>
+                    <div class="mensaje-error" id="mensajeError" role="alert"<?= $avisoLogin ? '' : ' style="display: none;"' ?>><?= $avisoLogin ? htmlspecialchars($avisoLogin, ENT_QUOTES, 'UTF-8') : '' ?></div>
+                    <input type="hidden" name="volver" value="<?= htmlspecialchars((string) $volver, ENT_QUOTES, 'UTF-8') ?>">
 
                     <div class="grupo-formulario">
                         <label class="etiqueta-formulario" for="cedula">Cédula de Identidad</label>
@@ -67,14 +73,6 @@ if ($auth->sesionActiva()) {
                         <span class="mensaje-validacion" id="errorContrasena"></span>
                     </div>
 
-                    <div class="acciones-formulario">
-                        <label class="contenedor-checkbox">
-                            <input class="checkbox-personalizado" type="checkbox">
-                            <span class="texto-checkbox">Recordarme</span>
-                        </label>
-                        <a class="enlace-olvido" href="#">¿Olvidó su contraseña?</a>
-                    </div>
-
                     <button class="btn-enviar" id="botonEnviar" type="submit">
                         <span class="texto-boton">Ingresar</span>
                         <span class="material-symbols-outlined icono-boton">login</span>
@@ -82,11 +80,24 @@ if ($auth->sesionActiva()) {
                 </form>
 
                 <div class="pie-tarjeta">
-                    <p>¿No tiene credenciales?</p>
-                    <a class="btn-contorno" href="#">Solicitar acceso</a>
+                    <p>¿No tiene credenciales u olvidó su contraseña? Solicítelo a la administración del sistema de su área.</p>
                 </div>
             </div>
         </div>
+        <?php if ($usuariosPrueba !== []): ?>
+        <aside class="panel-prueba" aria-label="Usuarios de prueba">
+            <p class="panel-prueba-titulo">ENTORNO DE PRUEBA · usuarios ficticios</p>
+            <p class="panel-prueba-ayuda">Elija un perfil para completar el formulario. Contraseña común: <code><?= htmlspecialchars($usuariosPrueba['contrasena'], ENT_QUOTES, 'UTF-8') ?></code></p>
+            <div class="panel-prueba-lista">
+                <?php foreach ($usuariosPrueba['usuarios'] as $u): ?>
+                    <button type="button" class="perfil-prueba" data-cedula="<?= htmlspecialchars($u['cedula'], ENT_QUOTES, 'UTF-8') ?>" data-clave="<?= htmlspecialchars($usuariosPrueba['contrasena'], ENT_QUOTES, 'UTF-8') ?>">
+                        <strong><?= htmlspecialchars($u['perfil'], ENT_QUOTES, 'UTF-8') ?></strong>
+                        <span><?= htmlspecialchars($u['cedula'] . ' · ' . $u['roles'], ENT_QUOTES, 'UTF-8') ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+        </aside>
+        <?php endif; ?>
     </main>
 
     <footer class="pie-global">
@@ -95,9 +106,9 @@ if ($auth->sesionActiva()) {
                 © 2026 Hospital de Clínicas - Sistema de Gestión Documental. Uso Institucional.
             </span>
             <div class="enlaces-pie">
-                <a href="#">Protocolo de Privacidad</a>
-                <a href="#">Seguridad</a>
-                <a href="#">Soporte IT</a>
+                <span>Protocolo de Privacidad</span>
+                <span>Seguridad</span>
+                <span>Soporte IT</span>
             </div>
         </div>
     </footer>

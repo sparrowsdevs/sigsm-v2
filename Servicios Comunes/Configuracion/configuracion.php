@@ -1,18 +1,17 @@
 <?php
 /*
- * IMPORTANTE (al desplegar):
- *  1. URL_BASE_PUBLICA: dirección con la que los celulares de los pacientes
- *     llegan al servidor, SIN barra final y hasta la carpeta del proyecto.
- *     Ejemplo: 'http://192.168.1.50/proyecto-final-hospital-clinicas'
- *     Si queda vacía, se usa el host desde el que el personal abre el panel
- *     (no sirve si se accede por "localhost": el celular no puede abrirlo).
- *  2. TOKEN_ACCESO_PUBLICO: clave secreta incluida en el QR. Quien no la tenga
- *     no puede ver el repositorio público. Para generar una nueva (y anular
- *     los QR impresos anteriormente):
- * Ambos valores pueden definirse como variables de entorno
- * (SIGSM_URL_BASE y SIGSM_TOKEN) para no dejarlos escritos en el código.
+ * Configuración por variables de entorno (nunca secretos escritos en el código).
+ *  - SIGSM_URL_BASE: dirección con la que los celulares de los pacientes llegan
+ *    al servidor (sin barra final). Si queda vacía se usa el host de la petición.
+ *  - SIGSM_TOKEN: clave secreta incluida en el QR. Si NO está definida, el acceso
+ *    público queda DESHABILITADO (antes existía un valor por defecto en el código).
+ *  - SIGSM_ENTORNO: "produccion" (por defecto) o "prueba". En "prueba" la pantalla
+ *    de inicio de sesión muestra los usuarios ficticios de prueba.
+ *  - SIGSM_CONFIAR_PROXY: "1" si hay un proxy inverso de confianza (Caddy) que
+ *    informa X-Forwarded-Proto / X-Forwarded-For.
  */
 
 define('URL_BASE_PUBLICA', getenv('SIGSM_URL_BASE') ?: '');
-
-define('TOKEN_ACCESO_PUBLICO', getenv('SIGSM_TOKEN') ?: '6d1acfde25895d1b1b93acab13862a31a7ed6a2a38b18192');
+define('TOKEN_ACCESO_PUBLICO', (string) (getenv('SIGSM_TOKEN') ?: ''));
+define('SIGSM_ENTORNO', getenv('SIGSM_ENTORNO') ?: 'produccion');
+define('SIGSM_CONFIAR_PROXY', getenv('SIGSM_CONFIAR_PROXY') === '1');
