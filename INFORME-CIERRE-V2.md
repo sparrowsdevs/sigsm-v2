@@ -216,3 +216,55 @@ Requieren validación o decisión del Hospital (no se presentan como terminados)
   - El cierre por inactividad y el bloqueo temporal por intentos fallidos se mantienen: son controles de seguridad, no vencimientos.
 - **Versión publicada:** sigue siendo 2.0.4. Este cambio es de datos, no de código de la aplicación.
 - **Publicación:** autorizada en `https://github.com/sparrowsdevs/sigsm-v2.git` (rama `v2`, sin merge a `main`). Antes de publicar se revisó toda la historia de la rama: sin secretos.
+
+## 14. Versión 2.0.5: observaciones del equipo (2 de diciembre de 2026)
+
+Repositorio independiente `sparrowsdevs/sigsm-v2`, rama `version/2.0.5`. La versión anterior, 2.0.4, tiene el tag `v2.0.4`, que apunta al commit con el código exacto de la imagen publicada. El detalle de la auditoría previa está en `AUDITORIA-OBSERVACIONES-2.0.5.md`.
+
+### 14.1 Estado final de cada observación
+
+| # | Observación | Estado final | Detalle |
+|---|---|---|---|
+| 1 | Responsive en tablet y celular | **Ya estaba corregido** (re-verificado) | 23 pantallas × 6 anchos (138 combinaciones), con las pantallas nuevas: 0 desbordes de página. Los únicos elementos más anchos están dentro de contenedores con desplazamiento propio (agenda y gráfico de columnas) o son el fondo decorativo del login. |
+| 2 | Usuarios y roles: filtro en tiempo real y limpiar filtros | **Corregido** | Búsqueda mientras se escribe (sin perder el cursor) y filtros por área y estado al elegirlos; «Limpiar filtros» vuelve al listado completo. Permisos: un solicitante sigue recibiendo 403. |
+| 3 | «Coordenada de enlace» al agregar un rol | **Pendiente de definición** | Sin implementar. Consulta abierta al integrante: ¿se refiere a la Unidad de Enlace (ya cubierta con «Limitar al área») o a coordenadas geográficas? |
+| 4 | Quitar «ficticio», «de ejemplo», «demo» | **Corregido** (código y semilla). **Los datos de la instancia, al desplegar.** | La interfaz no tiene esas etiquetas. Los textos de los datos se neutralizan con `textos-neutros.php` (75 valores en 15 columnas en el escenario; no toca la auditoría). Queda un único aviso «Entorno de validación» en la barra superior, y los PDF dicen «sin validez institucional». Manual y documentos de acceso sin esas palabras. |
+| 5 | «Enviar solicitud» al final del formulario | **Corregido** | Segundo botón al final, en escritorio y celular; los dos se deshabilitan durante el envío. |
+| 6 | Tarjetas del Panel de Documentación | **Corregido** (defecto de 2.0.2) | Columnas de al menos 340 px: tarjetas más anchas que altas (medido en el navegador) y botones en una sola línea. |
+| 7 | Comentarios: paginar sin volver arriba | **Corregido** | La pantalla no vuelve arriba: se verifica en el navegador que la posición cambia menos de 80 px al pasar de página. Solo se actualiza la lista. Moderar un comentario tampoco recarga la página. |
+| 8 | Filtro de comentarios en tiempo real | **Corregido** | |
+| 9 | Estadísticas: botones iguales, «Personalizado», sin deformaciones | **Corregido** | 4 botones de 112 px. Medido en los 5 cambios de período: botones, campos y altura del filtro idénticos. |
+| 10 | Colores en «Distribución» y «Utilidad» | **Corregido** | Escala rojo, naranja, amarillo, verde claro y verde oscuro. Durante la verificación apareció un defecto previo: **las barras no se dibujaban**, porque eran elementos en línea y no aplicaban su ancho. También quedó corregido y se mide que cada barra tenga el ancho de su porcentaje. |
+| 11 | Estadísticas en tiempo real | **Corregido** | Incluye el subtítulo del período. |
+| 12 | «Por documento»: porcentaje a la derecha | **Corregido** | Número y «%» en la misma línea (medido). |
+| 13 | Bandeja: tiempo real y «Ver detalle» en ventana | **Corregido** | Ventana dentro de la bandeja (se cierra con X, Escape o clic afuera), con «Abrir en pantalla completa». Usa la misma pantalla de seguimiento y sus permisos. |
+| 14 | Planificación: íconos rojo, verde y azul | **Corregido** | Medido: rojo, verde (#1b5e20) y azul (#0d47a1). |
+| 15 | Historial en tiempo real | **Corregido** | El enlace «Exportar CSV» se actualiza con los filtros. |
+| 16 | Flota: «Disponibles ahora» en verde | **Corregido** | |
+
+Las mismas mejoras alcanzan, por coherencia, a Mis solicitudes, Planificación y Auditoría (filtros en tiempo real con «Limpiar filtros»).
+
+### 14.2 Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Suite de integración (139 anteriores + 20 nuevas de la sección 13) | **159 / 159**, 0 advertencias PHP |
+| Comportamiento en navegador real (Brave headless, `pruebas_navegador.py`, fuera del repositorio) | **36 / 36**, 0 errores de JavaScript o de consola |
+| Verificación interna del escenario local (13 inicios de sesión, permisos y circuito) | **41 / 41** |
+| Inicios de sesión de las 13 cuentas · funcionario | **13 / 13** · **12 / 12** |
+| Responsive (6 anchos) | 0 desbordes de página |
+| Integridad de datos | Sin migraciones ni cambios de esquema. Los textos neutros solo reemplazan textos exactos, son idempotentes y no tocan la auditoría (probado). |
+
+### 14.3 Publicación y despliegue
+
+- No requiere migraciones.
+- **Para desplegar 2.0.5 en v2.sigsm.xyz hace falta una autorización aparte.** Hasta entonces la instancia sigue en 2.0.4.
+- Pasos al desplegar:
+  1. Hacer respaldo.
+  2. Construir la imagen desde el tag `v2.0.5`.
+  3. Correr las pruebas aisladas.
+  4. Cambiar la imagen.
+  5. Ejecutar `textos-neutros.php --aplicar` (antes, la simulación).
+  6. Regenerar los PDF de prueba con el encabezado «sin validez institucional».
+  7. Verificar.
+- Los manuales 2.0.5 quedan aparte, para reemplazar los vigentes al desplegar.

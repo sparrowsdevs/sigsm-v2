@@ -42,7 +42,10 @@ definidas en `database/datos-prueba/usuarios-prueba.php`.
 - `database/usuarios-bd.sh` crea `sigsm_app` (solo DML; no puede borrar la auditoría
   ni alterar el esquema) y `sigsm_migra` (DDL, solo para migraciones).
 - La semilla (`database/datos-prueba/semilla-v2.php`) solo corre por consola con
-  `SIGSM_ENTORNO=prueba` o `demo` y genera **exclusivamente datos ficticios**.
+  `SIGSM_ENTORNO=prueba` o `demo` y genera **exclusivamente datos ficticios**. En modo `demo`
+  (instancia compartida) los textos quedan sin etiquetas «ficticio» o «de ejemplo»: lo hace
+  `database/datos-prueba/textos-neutros.php`, que también puede ejecutarse sobre una instancia existente
+  (simulación por defecto; `--aplicar` para cambiar; no toca la auditoría ni ids, permisos o contraseñas).
 
 ## Variables de entorno de la aplicación
 
@@ -63,7 +66,23 @@ entorno-v2/probar.sh
 
 Incluye permisos y alcances por rol, el circuito completo de traslados, carrera de
 asignaciones, documentación confidencial, encuestas, paginación en servidor, límites
-de fechas y controles de la plataforma (rutas internas, cabeceras, cookie, auditoría).
+de fechas, controles de la plataforma (rutas internas, cabeceras, cookie, auditoría) y,
+desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadísticas y los textos neutros
+(159 pruebas).
+
+## Filtros en tiempo real y detalle en ventana (2.0.5)
+
+- Un formulario `<form id="…" data-filtro-vivo="idBloque [idOtro…]">` filtra **en el servidor** sin botón:
+  `sigsm.js` pide la misma página por GET (con espera de 0,35 s al escribir), reemplaza solo los bloques
+  indicados y actualiza la dirección. Los enlaces `.paginacion-servidor a` dentro de esos bloques
+  cambian de página sin recargar ni mover la pantalla. `[data-limpiar-filtros="idForm"]` vuelve al
+  listado completo. La validación, el alcance RBAC y la paginación SQL son los mismos de siempre.
+- Sin JavaScript, el formulario sigue funcionando con su botón (`.solo-sin-js`).
+- Los scripts de cada pantalla escuchan con **delegación** (`document.addEventListener`), porque las
+  tablas se reemplazan. Para recargar los resultados después de una acción: `SIGSM.recargarFiltros(form)`.
+- `<a href="seguimiento.php?id=…" data-detalle-modal>` abre esa pantalla dentro de una ventana
+  (mismos permisos del servidor; si falla, navega normalmente).
+- Los recursos llevan versión (`?v=2.0.5`), también los de cada pantalla (`$estilosExtra`, `$scriptsExtra`).
 
 ## Seguridad del repositorio
 
