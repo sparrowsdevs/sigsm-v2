@@ -14,7 +14,25 @@ $tituloPagina = 'Mis solicitudes';
 $modelo = new SolicitudModelo();
 $estado = is_string($_GET['estado'] ?? null) ? $_GET['estado'] : '';
 $estadosValidos = array_column($modelo->estadosSolicitud(), 'nombre', 'codigo');
-$filtros = ['estado' => array_key_exists($estado, $estadosValidos) ? $estado : ''];
+$tipos = $modelo->tiposTraslado(false);
+// Búsqueda del funcionario: siempre dentro de SUS solicitudes (la condición de alcance de abajo es fija).
+// Fechas opcionales, validadas en servidor (inicio del sistema … un año adelante) y ordenadas si vienen invertidas.
+$fecha = static function (string $clave): string {
+    $f = Fechas::dia(is_string($_GET[$clave] ?? null) ? $_GET[$clave] : null);
+    return $f !== null && Fechas::dentroDeLimites($f, Fechas::maximoFuturo()) ? $f->format('Y-m-d') : '';
+};
+$filtros = [
+    'estado' => array_key_exists($estado, $estadosValidos) ? $estado : '',
+    'tipo' => in_array($_GET['tipo'] ?? '', array_column($tipos, 'codigo'), true) ? $_GET['tipo'] : '',
+    'desde' => $fecha('desde'),
+    'hasta' => $fecha('hasta'),
+    'texto' => is_string($_GET['texto'] ?? null) ? mb_substr(trim($_GET['texto']), 0, 60) : '',
+];
+if ($filtros['desde'] !== '' && $filtros['hasta'] !== '' && $filtros['desde'] > $filtros['hasta']) {
+    [$filtros['desde'], $filtros['hasta']] = [$filtros['hasta'], $filtros['desde']];
+}
+$hayBusqueda = $filtros['tipo'] !== '' || $filtros['desde'] !== '' || $filtros['hasta'] !== '' || $filtros['texto'] !== '';
+$sinEstado = array_diff_key(array_filter($filtros, static fn ($v) => $v !== ''), ['estado' => 1]);
 $paginacion = Paginacion::desdeUrl($modelo->contarListado('s.id_usuario_solicita = :yo', [':yo' => $auth->idUsuario()], $filtros), 20);
 $solicitudes = $modelo->listar('s.id_usuario_solicita = :yo', [':yo' => $auth->idUsuario()], $filtros, $paginacion->porPagina, $paginacion->offset);
 $puedeCancelar = Autorizacion::puede('traslados.solicitud.cancelar');
@@ -36,13 +54,24 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <nav class="pestanas" aria-label="Filtrar por estado">
-    <a class="<?= $filtros['estado'] === '' ? 'activa' : '' ?>" href="mis-solicitudes.php">Todas (<?= array_sum($conteo) ?>)</a>
+    <a class="<?= $filtros['estado'] === '' ? 'activa' : '' ?>" href="mis-solicitudes.php<?= $sinEstado ? '?' . esc(http_build_query($sinEstado)) : '' ?>">Todas (<?= array_sum($conteo) ?>)</a>
     <?php foreach ($estadosValidos as $codigo => $nombre): ?>
-        <a class="<?= $filtros['estado'] === $codigo ? 'activa' : '' ?>" href="?estado=<?= esc($codigo) ?>"><?= esc($nombre) ?> (<?= $conteo[$codigo] ?>)</a>
+        <a class="<?= $filtros['estado'] === $codigo ? 'activa' : '' ?>" href="?<?= esc(http_build_query(['estado' => $codigo] + $sinEstado)) ?>"><?= esc($nombre) ?> (<?= $conteo[$codigo] ?>)</a>
     <?php endforeach; ?>
 </nav>
 
 <section class="table-section">
+    <form class="filtros-linea" method="get" aria-label="Buscar en mis solicitudes">
+        <?php if ($filtros['estado'] !== ''): ?><input type="hidden" name="estado" value="<?= esc($filtros['estado']) ?>"><?php endif; ?>
+        <div class="form-group ancho"><label class="form-label" for="mTexto">Buscar</label><input class="form-control" id="mTexto" name="texto" value="<?= esc($filtros['texto']) ?>" placeholder="Código (SOL-…), origen, destino o tipo"></div>
+        <div class="form-group"><label class="form-label" for="mTipo">Tipo</label>
+            <select class="form-control" id="mTipo" name="tipo"><option value="">Todos</option>
+                <?php foreach ($tipos as $t): ?><option value="<?= esc($t['codigo']) ?>"<?= $filtros['tipo'] === $t['codigo'] ? ' selected' : '' ?>><?= esc($t['nombre']) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label class="form-label" for="mDesde">Fecha solicitada desde</label><input class="form-control" type="date" id="mDesde" name="desde" value="<?= esc($filtros['desde']) ?>" <?= Fechas::atributos(true) ?>></div>
+        <div class="form-group"><label class="form-label" for="mHasta">Hasta</label><input class="form-control" type="date" id="mHasta" name="hasta" value="<?= esc($filtros['hasta']) ?>" <?= Fechas::atributos(true) ?>></div>
+        <div class="form-group"><button class="btn btn-primary" type="submit">Buscar</button>
+            <?php if ($hayBusqueda): ?><a class="btn btn-outline-sm" href="mis-solicitudes.php<?= $filtros['estado'] !== '' ? '?estado=' . esc($filtros['estado']) : '' ?>">Limpiar</a><?php endif; ?></div>
+    </form>
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Solicitud</th><th>Tipo y objeto</th><th>Origen → destino</th><th>Fecha solicitada</th><th>Solicitud</th><th>Traslado</th><th>Resolución</th><th class="text-right">Acciones</th></tr></thead>
@@ -68,7 +97,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
                 </tr>
             <?php endforeach; ?>
             <?php if ($solicitudes === []): ?>
-                <tr><td class="tabla-vacia" colspan="8"><span class="material-symbols-outlined">assignment</span><p>No hay solicitudes para mostrar.</p></td></tr>
+                <tr><td class="tabla-vacia" colspan="8"><span class="material-symbols-outlined">assignment</span><p><?= $hayBusqueda ? 'Ninguna de sus solicitudes coincide con la búsqueda.' : 'No hay solicitudes para mostrar.' ?></p></td></tr>
             <?php endif; ?>
             </tbody>
         </table>
