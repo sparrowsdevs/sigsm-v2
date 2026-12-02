@@ -10,3 +10,6 @@ generar-hash.php
 Modulo Documentacion/uploads/documentos/*
 !Modulo Documentacion/uploads/documentos/.htaccess
 !Modulo Documentacion/uploads/documentos/.gitkeep
+entorno-v2/
+pruebas/
+**/.env
