@@ -1,6 +1,6 @@
 # S.I.G.S.M. V2 — Instalación y ejecución
 
-Rama: `v2`. Esta versión agrega roles y permisos combinables, el circuito
+Repositorio `sparrowsdevs/sigsm-v2` (`main` = última versión estable; desarrollo en `version/X.Y.Z`). Esta versión agrega roles y permisos combinables, el circuito
 solicitud → aprobación → planificación → traslado, gestión de flota, documentación
 confidencial, encuestas con filtros por período y auditoría. Informe técnico del
 desarrollo: [`INFORME-SIGSM-V2.md`](INFORME-SIGSM-V2.md). Cierre de la etapa:
@@ -68,7 +68,7 @@ Incluye permisos y alcances por rol, el circuito completo de traslados, carrera 
 asignaciones, documentación confidencial, encuestas, paginación en servidor, límites
 de fechas, controles de la plataforma (rutas internas, cabeceras, cookie, auditoría) y,
 desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadísticas y los textos neutros
-(188 pruebas desde 2.0.6).
+(211 pruebas desde 2.0.7).
 
 ## Filtros en tiempo real y detalle en ventana (2.0.5)
 
@@ -101,3 +101,11 @@ credenciales de la instancia compartida ni informes con detalles de infraestruct
 - El formulario está en `Vista/parcial-edicion-solicitud.php`, incluido en el seguimiento; su comportamiento, en `assets/js/solicitud-edicion.js`.
 - Campos modificables y protegidos: ver `AUDITORIA-OBSERVACIONES-2.0.6.md`.
 - Cada cambio queda en la auditoría (`solicitud.modificar`, antes y después) y en el historial.
+
+## Código QR por documento (2.0.7)
+
+- Migración `0007_qr_documento`: `documento.token_qr` (32 bytes aleatorios en base64url, 43 caracteres, índice `UNIQUE`) y `token_qr_creado`. Los documentos existentes reciben su token al aplicarla.
+- Al cargar un PDF, el token se genera **después** de guardar el archivo, en la misma transacción que el alta y la auditoría; ante cualquier error se revierte y se borra el archivo.
+- URL del QR: `SIGSM_URL_BASE` + `/Modulo%20Documentacion/Vista/documento.php?d=<token>` (`AccesoPublico::urlDocumento`). En una instancia publicada, `SIGSM_URL_BASE` debe ser el dominio HTTPS real; si apunta a una dirección local, la ventana del QR lo advierte.
+- Entrega: `servir-documento.php?d=<token>&accion=ver|descargar`. Solo documentos activos y no confidenciales; el token es la única referencia. Auditoría: `documento.qr.ver`, `documento.qr.descargar` (sin IP ni navegador) y `documento.qr.token_invalido`.
+- Interfaz: botón «Mostrar QR» en el panel de documentos y en la carga de archivos (permiso `documentos.qr.ver`); tras cargar un documento, su QR se abre solo.
