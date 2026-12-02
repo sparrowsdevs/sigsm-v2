@@ -20,7 +20,7 @@ class DocumentoModelo
     private function sqlListado(): string
     {
         return "SELECT d.id_documento, d.titulo, d.descripcion, d.archivo_url, d.fecha_carga, d.fecha_modificacion, d.activo,
-                       d.confidencial, d.encuesta_habilitada, d.id_categoria, c.nombre_categoria,
+                       d.confidencial, d.encuesta_habilitada, d.id_categoria, d.token_qr, c.nombre_categoria,
                        CONCAT(u.nombre, ' ', u.apellido) AS cargado_por
                   FROM documento d
                   INNER JOIN categoria c ON c.id_categoria = d.id_categoria
@@ -58,25 +58,65 @@ class DocumentoModelo
     public function buscarPorId(int $idDocumento): array|false
     {
         $consulta = $this->conexion->prepare(
-            'SELECT id_documento, titulo, descripcion, archivo_url, id_categoria, activo, confidencial, encuesta_habilitada
+            'SELECT id_documento, titulo, descripcion, archivo_url, id_categoria, activo, confidencial, encuesta_habilitada, token_qr
                FROM documento WHERE id_documento = :id'
         );
         $consulta->execute([':id' => $idDocumento]);
         return $consulta->fetch();
     }
 
-    public function crear(array $d): int
+    /** Token del QR: 32 bytes aleatorios en base64url (43 caracteres). No deriva del id ni del archivo. */
+    public static function nuevoTokenQr(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+
+    public static function tokenQrValido(?string $token): bool
+    {
+        return is_string($token) && preg_match('/^[A-Za-z0-9_-]{43}$/', $token) === 1;
+    }
+
+    /**
+     * Alta con su token QR (en la misma fila). Se llama DESPUÉS de guardar el PDF.
+     * @return array{id:int, token_qr:string}
+     */
+    public function crear(array $d): array
     {
         $consulta = $this->conexion->prepare(
-            'INSERT INTO documento (titulo, descripcion, archivo_url, id_categoria, id_usuario_carga, activo, confidencial, encuesta_habilitada)
-             VALUES (:titulo, :descripcion, :archivo, :categoria, :usuario, 1, :conf, :enc)'
+            'INSERT INTO documento (titulo, descripcion, archivo_url, id_categoria, id_usuario_carga, activo, confidencial, encuesta_habilitada, token_qr, token_qr_creado)
+             VALUES (:titulo, :descripcion, :archivo, :categoria, :usuario, 1, :conf, :enc, :token, NOW())'
         );
-        $consulta->execute([
-            ':titulo' => $d['titulo'], ':descripcion' => $d['descripcion'] ?? null, ':archivo' => $d['archivo_url'],
-            ':categoria' => $d['id_categoria'], ':usuario' => $d['id_usuario_carga'], ':conf' => !empty($d['confidencial']) ? 1 : 0,
-            ':enc' => !empty($d['confidencial']) ? 0 : 1,
-        ]);
-        return (int) $this->conexion->lastInsertId();
+        for ($intento = 1; ; $intento++) {
+            $token = self::nuevoTokenQr();
+            try {
+                $consulta->execute([
+                    ':titulo' => $d['titulo'], ':descripcion' => $d['descripcion'] ?? null, ':archivo' => $d['archivo_url'],
+                    ':categoria' => $d['id_categoria'], ':usuario' => $d['id_usuario_carga'], ':conf' => !empty($d['confidencial']) ? 1 : 0,
+                    ':enc' => !empty($d['confidencial']) ? 0 : 1, ':token' => $token,
+                ]);
+                return ['id' => (int) $this->conexion->lastInsertId(), 'token_qr' => $token];
+            } catch (PDOException $e) {
+                // Repetición del token (prácticamente imposible con 256 bits): se genera otro
+                if ($intento < 3 && ($e->errorInfo[1] ?? 0) === 1062 && str_contains($e->getMessage(), 'uq_documento_token_qr')) {
+                    continue;
+                }
+                throw $e;
+            }
+        }
+    }
+
+    /** Documento asociado a un token QR (cualquier estado; quien llama decide si puede entregarse). */
+    public function buscarPorTokenQr(string $token): array|false
+    {
+        if (!self::tokenQrValido($token)) {
+            return false;
+        }
+        $consulta = $this->conexion->prepare(
+            'SELECT d.id_documento, d.titulo, d.descripcion, d.archivo_url, d.activo, d.confidencial, d.encuesta_habilitada, d.token_qr, c.nombre_categoria
+               FROM documento d INNER JOIN categoria c ON c.id_categoria = d.id_categoria WHERE d.token_qr = :t'
+        );
+        $consulta->execute([':t' => $token]);
+        return $consulta->fetch();
     }
 
     public function actualizar(int $idDocumento, array $d): bool
