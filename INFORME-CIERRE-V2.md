@@ -268,3 +268,29 @@ Las mismas mejoras alcanzan, por coherencia, a Mis solicitudes, Planificación y
   6. Regenerar los PDF de prueba con el encabezado «sin validez institucional».
   7. Verificar.
 - Los manuales 2.0.5 quedan aparte, para reemplazar los vigentes al desplegar.
+
+## 15. Versión 2.0.6 (2 de diciembre de 2026)
+
+Rama `version/2.0.6`, creada desde `main` = `v2.0.5` = `bd5c6ba`. Diagnóstico, decisiones y estado de cada observación en `AUDITORIA-OBSERVACIONES-2.0.6.md`. Resumen de versiones en `REGISTRO-DE-VERSIONES.md`.
+
+| Observación | Estado |
+|---|---|
+| A. Matriz de roles y permisos cortada | **Corregida en 2.0.6** (capas de las celdas fijas, filas de módulo con celda propia y bordes que se mantienen al desplazar) |
+| B. Nueva solicitud: «Resumen» y paneles descentrados | **Corregida en 2.0.6** |
+| C. Calendarios en inglés | **Corregida en 2.0.6**: componente propio en español en todas las fechas (el selector nativo sigue el idioma del navegador) |
+| D. Modificar la solicitud desde «Ver detalle» | **Corregida en 2.0.6**: solo campos operativos, solo pendientes, con motivo y auditoría |
+| E. Filtros en tiempo real en todo el sistema | **Ya estaba corregida** en 8 listados (2.0.5). **Corregida en 2.0.6** en la agenda de Flota y en el buscador de documentos, que no funcionaba |
+| «Coordenada de enlace» (de 2.0.5) | **Pendiente de definición** |
+| Permiso de ejecución de `entorno-v2/*.sh` | **No implementada**: requiere aprobación del equipo |
+
+**Cambios de comportamiento respecto de 2.0.5:**
+- Una solicitud cuya fecha ya pasó no se aprueba: se corrige con «Modificar datos» o se rechaza.
+- En la nueva solicitud hay un único «Enviar solicitud», al final.
+- Las fechas se escriben y se muestran en `DD/MM/AAAA`, siempre en español.
+
+| Prueba | Resultado |
+|---|---|
+| Suite de integración: 159 anteriores (una ajustada al nuevo formulario) + 29 nuevas (sección 14: matriz, formulario, calendario, filtros, modificación con permisos, alcance, propias, validaciones, campos protegidos, estado, sin duplicados ni traslados, auditoría antes y después, historial y aprobación con fecha vencida) | **188 / 188**, 0 advertencias PHP |
+| Navegador real **configurado en inglés** (`pruebas_navegador.py`, fuera del repositorio): matriz con desplazamiento a 1366 y 390 px, formulario centrado, calendario (fecha, fecha y hora, mes, semana, celular, fecha imposible), modificación dentro de la ventana, buscador de documentos, agenda de Flota y filtros de 2.0.5 | **51 / 51**, 0 errores de JavaScript |
+| Responsive: 23 pantallas × 6 anchos | 0 desbordes de página. La cabecera de «Nueva solicitud» en celular mide 219 px, solo de contenido (título, explicación y solicitante), sin huecos |
+| Escenario local: 13 inicios de sesión · funcionario · verificación general | **13/13 · 12/12 · 41/41** |
