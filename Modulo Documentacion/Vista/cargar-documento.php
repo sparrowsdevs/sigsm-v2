@@ -13,6 +13,8 @@ $auth->protegerVista(['documentos.documento.gestionar', 'documentos.confidencial
 $paginaActual = 'cargar-documento';
 $puedeComunes = Autorizacion::puede('documentos.documento.gestionar');
 $puedeConf = Autorizacion::puede('documentos.confidencial.gestionar');
+$puedeQr = Autorizacion::puede('documentos.qr.ver');
+require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
 
 $documentoModelo = new DocumentoModelo();
 $documentos = $documentoModelo->listarParaGestion($puedeComunes, $puedeConf);
@@ -33,6 +35,7 @@ $totalSuspendidos = count($documentos) - $totalActivos;
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="assets/css/cargar-documento.css">
+    <link rel="stylesheet" href="assets/css/qr-documento.css?v=2.0.7">
     <link rel="stylesheet" href="../../Servicios Comunes/Vista General/assets/css/navbar.css">
 </head>
 <body>
@@ -125,6 +128,15 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                                                 rel="noopener">
                                                 <span class="material-symbols-outlined icon-sm">visibility</span>
                                             </a>
+
+                                            <?php if ($puedeQr && $doc['activo'] && !$doc['confidencial'] && !empty($doc['token_qr'])): ?>
+                                                <button class="icon-action text-secondary hover-blue" type="button" title="Mostrar QR del documento"
+                                                    aria-label="Mostrar QR de <?= esc($doc['titulo']) ?>" data-qr-documento
+                                                    data-url="<?= esc(AccesoPublico::urlDocumento((string) $doc['token_qr'])) ?>"
+                                                    data-titulo="<?= esc($doc['titulo']) ?>">
+                                                    <span class="material-symbols-outlined icon-sm">qr_code_2</span>
+                                                </button>
+                                            <?php endif; ?>
 
                                             <button
                                                 class="icon-action text-secondary hover-blue"
@@ -291,6 +303,9 @@ $totalSuspendidos = count($documentos) - $totalActivos;
         </div>
     </div>
 
-    <script src="assets/js/cargar-documento.js?v=2.0.6"></script>
+    <?php if ($puedeQr) { require __DIR__ . '/parcial-qr-documento.php'; } ?>
+    <script src="assets/js/qrcode.js"></script>
+    <script src="assets/js/qr-documento.js?v=2.0.7"></script>
+    <script src="assets/js/cargar-documento.js?v=2.0.7"></script>
 </body>
 </html>
