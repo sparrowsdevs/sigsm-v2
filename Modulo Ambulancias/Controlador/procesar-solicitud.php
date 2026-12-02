@@ -16,6 +16,8 @@ $accion = $auth->iniciarEndpoint([
     'consultar-fecha' => 'traslados.solicitud.crear',
     'aprobar' => 'traslados.solicitud.aprobar',
     'rechazar' => 'traslados.solicitud.aprobar',
+    // 2.0.6: quien puede resolver una solicitud puede corregir sus datos operativos antes de aprobarla
+    'modificar' => 'traslados.solicitud.aprobar',
     'cancelar' => 'traslados.solicitud.cancelar',
 ], 'solicitudes');
 
@@ -96,6 +98,21 @@ switch ($accion) {
         $s = solicitudEnAlcance($modelo, 'traslados.solicitud.aprobar');
         $idTraslado = $modelo->aprobar((int) $s['id_solicitud'], $yo, (string) ($_POST['observacion'] ?? ''));
         Http::json(true, 'Solicitud aprobada. Se generó el traslado ' . sprintf('TR-%05d', $idTraslado) . ' (por asignar).', ['id_traslado' => $idTraslado]);
+
+    case 'modificar':
+        $s = solicitudEnAlcance($modelo, 'traslados.solicitud.aprobar');
+        $r = $modelo->modificarPendiente((int) $s['id_solicitud'], [
+            'id_prioridad' => entero($_POST['id_prioridad'] ?? ''),
+            'fecha_hora' => fechaHora('fecha_hora'),
+            'con_retorno' => ($_POST['con_retorno'] ?? '') === '1',
+            'id_tipo_elemento' => entero($_POST['id_tipo_elemento'] ?? ''),
+            'detalle_carga' => (string) ($_POST['detalle_carga'] ?? ''),
+            'observaciones' => (string) ($_POST['observaciones'] ?? ''),
+            'origen' => ($_POST['origen_modo'] ?? 'actual') === 'actual' ? ['modo' => 'actual'] : ubicacionDesdePost('origen'),
+            'destino' => ($_POST['destino_modo'] ?? 'actual') === 'actual' ? ['modo' => 'actual'] : ubicacionDesdePost('destino'),
+            'motivo' => (string) ($_POST['motivo'] ?? ''),
+        ], $yo);
+        Http::json(true, 'Cambios guardados (' . $r['descripcion'] . '). La solicitud sigue pendiente de aprobación.', $r);
 
     case 'rechazar':
         $s = solicitudEnAlcance($modelo, 'traslados.solicitud.aprobar');

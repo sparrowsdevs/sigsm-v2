@@ -68,7 +68,7 @@ Incluye permisos y alcances por rol, el circuito completo de traslados, carrera 
 asignaciones, documentación confidencial, encuestas, paginación en servidor, límites
 de fechas, controles de la plataforma (rutas internas, cabeceras, cookie, auditoría) y,
 desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadísticas y los textos neutros
-(159 pruebas).
+(188 pruebas desde 2.0.6).
 
 ## Filtros en tiempo real y detalle en ventana (2.0.5)
 
@@ -88,3 +88,16 @@ desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadística
 
 No se versionan: `entorno-v2/.env`, volcados de base, documentos subidos, archivos de
 credenciales de la instancia compartida ni informes con detalles de infraestructura.
+
+## Calendario en español (2.0.6)
+
+- `Servicios Comunes/Vista General/assets/js/calendario.js` (se carga en `pie.php`) reemplaza el selector nativo de `<input type="date|datetime-local|month|week">`, que sigue el idioma del **navegador** y no el de la página.
+- El campo original pasa a oculto y conserva `name`, `id`, valor ISO, `min` y `max`. Asignar `.value` por código actualiza el texto visible, y elegir una fecha emite `input` y `change` en el campo original.
+- **Al escribir HTML nuevo con fechas**, alcanza con usar `<input type="date">` con `min`/`max`: el componente lo convierte solo, también dentro de contenido cargado después (evento `sigsm:actualizado`).
+
+## Modificación de solicitudes pendientes (2.0.6)
+
+- Acción `modificar` de `procesar-solicitud.php` (permiso `traslados.solicitud.aprobar` y alcance) y `SolicitudModelo::modificarPendiente()`.
+- El formulario está en `Vista/parcial-edicion-solicitud.php`, incluido en el seguimiento; su comportamiento, en `assets/js/solicitud-edicion.js`.
+- Campos modificables y protegidos: ver `AUDITORIA-OBSERVACIONES-2.0.6.md`.
+- Cada cambio queda en la auditoría (`solicitud.modificar`, antes y después) y en el historial.

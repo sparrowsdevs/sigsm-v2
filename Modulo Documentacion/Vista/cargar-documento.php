@@ -76,7 +76,7 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                     <div class="table-toolbar">
                         <div class="search-box">
                             <span class="material-symbols-outlined search-icon">search</span>
-                            <input class="search-input" id="buscadorDocumentos" placeholder="Buscar documentos..." type="text">
+                            <input class="search-input" id="buscadorDocumentos" placeholder="Buscar por título, categoría o estado..." type="search" autocomplete="off" aria-controls="tablaDocumentos">
                         </div>
                     </div>
 
@@ -101,8 +101,9 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                                 </tr>
                                 <?php endif; ?>
 
+                                <tr id="sinCoincidencias" hidden><td colspan="6" style="text-align: center; padding: 32px; color: var(--outline);">Ningún documento coincide con la búsqueda.</td></tr>
                                 <?php foreach ($documentos as $doc): ?>
-                                <tr>
+                                <tr data-busqueda="<?= esc(mb_strtolower($doc['titulo'] . ' ' . $doc['nombre_categoria'] . ' ' . ($doc['activo'] ? 'activo' : 'suspendido') . ($doc['confidencial'] ? ' confidencial' : ''), 'UTF-8')) ?>">
                                     <td class="font-bold text-primary"><?= htmlspecialchars($doc['titulo'], ENT_QUOTES, 'UTF-8') ?><?php if ($doc['confidencial']): ?> <span class="badge badge-error" title="Documento confidencial: no se publica en el QR">Confidencial</span><?php endif; ?></td>
                                     <td><span class="badge badge-secondary"><?= htmlspecialchars($doc['nombre_categoria'], ENT_QUOTES, 'UTF-8') ?></span></td>
                                     <td class="text-secondary"><?= htmlspecialchars($doc['fecha_carga'], ENT_QUOTES, 'UTF-8') ?></td>
@@ -290,6 +291,6 @@ $totalSuspendidos = count($documentos) - $totalActivos;
         </div>
     </div>
 
-    <script src="assets/js/cargar-documento.js"></script>
+    <script src="assets/js/cargar-documento.js?v=2.0.6"></script>
 </body>
 </html>

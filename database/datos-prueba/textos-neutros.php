@@ -15,6 +15,7 @@
 declare(strict_types=1);
 
 const REEMPLAZOS_NEUTROS = [
+    ' (verificación de despliegue, ficticio)' => ' (verificación de despliegue)',   // creadas por verificar-demo.php hasta 2.0.5
     ' (dato ficticio)' => '',
     '(dato ficticio)' => '',
     ' (ficticio)' => '',

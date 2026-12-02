@@ -89,7 +89,8 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 
 <section class="card">
     <div class="card-header"><div class="card-icon"><span class="material-symbols-outlined">calendar_view_day</span></div><h2 class="card-title">Agenda del día</h2>
-        <form class="acciones-cabecera" method="get"><input class="form-control" type="date" name="dia" value="<?= esc($dia) ?>" aria-label="Día" <?= Fechas::atributos(true) ?>><button class="btn btn-outline-sm" type="submit">Ver</button></form></div>
+        <form class="acciones-cabecera" method="get" id="filtrosAgenda" data-filtro-vivo="agendaDia"><input class="form-control" type="date" name="dia" value="<?= esc($dia) ?>" aria-label="Día" <?= Fechas::atributos(true) ?>><button class="btn btn-outline-sm solo-sin-js" type="submit">Ver</button></form></div>
+    <div id="agendaDia">
     <div class="agenda">
         <div class="agenda-horas"><span></span><div class="horas"><?php for ($h = 0; $h < 24; $h += 2): ?><span><?= sprintf('%02d', $h) ?>h</span><?php endfor; ?></div></div>
         <?php foreach ($unidades as $u): ?>
@@ -105,6 +106,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
                 </div>
             </div>
         <?php endforeach; ?>
+    </div>
     </div>
     <p class="texto-pequeno" style="margin-top:8px">Azul: reserva · Ámbar: en curso · Rayado: indisponibilidad.</p>
 </section>

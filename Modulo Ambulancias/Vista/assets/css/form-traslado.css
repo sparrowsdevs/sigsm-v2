@@ -495,3 +495,13 @@ select.form-control {
 .envio-final { display: flex; justify-content: flex-end; margin-top: 8px; }
 .envio-final .btn-action { width: auto; min-width: 260px; }
 @media (max-width: 767px) { .envio-final .btn-action { width: 100%; min-width: 0; } }
+
+/* 2.0.6: formulario en una columna centrada, sin tarjeta «Resumen» */
+.contenedor-solicitud { max-width: 960px; margin: 0 auto; }
+.form-solicitud { display: flex; flex-direction: column; gap: var(--spacing-md, 24px); }
+.form-solicitud .col-main { display: flex; flex-direction: column; gap: var(--spacing-md, 24px); min-width: 0; }
+.datos-solicitante { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 8px; font-size: 13px; color: var(--on-surface-variant); }
+.datos-solicitante .material-symbols-outlined { font-size: 18px; color: var(--clinical-blue); }
+/* Las columnas de campos dependen del ancho real del formulario (con el menú lateral a 768 px quedaban de 195 px) */
+.form-solicitud .input-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.form-solicitud .input-grid .span-2 { grid-column: 1 / -1; }
