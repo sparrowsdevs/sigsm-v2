@@ -35,7 +35,7 @@ if (Autorizacion::puede('traslados.solicitud.aprobar')) {
     }
 }
 ?>
-<link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar-v2.css?v=2.0.4">
+<link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar-v2.css?v=2.0.5">
 <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
 <aside class="barra-lateral" id="menu-lateral">
     <div class="encabezado-lateral">
@@ -74,6 +74,9 @@ if (Autorizacion::puede('traslados.solicitud.aprobar')) {
         </button>
         <?php if (SIGSM_ENTORNO === 'prueba'): ?>
             <span class="marca-entorno" title="Base de datos de prueba con datos ficticios">Entorno de prueba</span>
+        <?php elseif (SIGSM_ENTORNO === 'demo'): ?>
+            <?php /* Único aviso del entorno de validación: los registros no llevan etiquetas propias (2.0.5) */ ?>
+            <span class="marca-entorno validacion" title="Entorno de validación: las personas, pacientes, traslados y documentos cargados no son reales"><span class="marca-larga">Entorno de validación</span><span class="marca-corta" aria-hidden="true">Validación</span></span>
         <?php endif; ?>
     </div>
 

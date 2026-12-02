@@ -48,7 +48,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <div class="kpi-grid">
-    <?php foreach ([['Disponible', 'check_circle', 'bg-blue-light'], ['Reservada / en uso', 'local_shipping', 'bg-tertiary'], ['No disponible', 'build', 'bg-error-light']] as [$t, $i, $bg]): ?>
+    <?php foreach ([['Disponible', 'check_circle', 'bg-verde'], ['Reservada / en uso', 'local_shipping', 'bg-azul'], ['No disponible', 'build', 'bg-error-light']] as [$t, $i, $bg]): ?>
         <div class="kpi-card hover-primary"><span class="material-symbols-outlined bg-icon"><?= $i ?></span>
             <div class="kpi-header"><h3><?= $t === 'Disponible' ? 'Disponibles ahora' : ($t === 'No disponible' ? 'No disponibles' : 'Reservadas / en uso') ?></h3><div class="kpi-icon-container <?= $bg ?>"><span class="material-symbols-outlined"><?= $i ?></span></div></div>
             <div class="kpi-body"><p class="kpi-value"><?= $resumen[$t] ?></p><p class="kpi-trend text-muted">de <?= count($unidades) ?> unidades activas</p></div></div>

@@ -36,14 +36,15 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <section class="table-section">
-    <form class="filtros-linea" method="get">
+    <form class="filtros-linea" method="get" id="filtrosBandeja" data-filtro-vivo="resultadosBandeja">
         <div class="form-group"><label class="form-label" for="fTipo">Tipo</label>
             <select class="form-control" id="fTipo" name="tipo"><option value="">Todos</option>
                 <?php foreach ($modelo->tiposTraslado(false) as $t): ?><option value="<?= esc($t['codigo']) ?>"<?= $tipo === $t['codigo'] ? ' selected' : '' ?>><?= esc($t['nombre']) ?></option><?php endforeach; ?>
             </select></div>
         <div class="form-group"><label class="casilla"><input type="checkbox" name="especiales" value="1"<?= $soloEspeciales ? ' checked' : '' ?>> Solo fechas especiales</label></div>
-        <div class="form-group"><button class="btn btn-outline-sm" type="submit">Aplicar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-outline-sm solo-sin-js" type="submit">Aplicar</button><a class="btn btn-outline-sm" href="bandeja-aprobacion.php" data-limpiar-filtros="filtrosBandeja">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosBandeja">
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Solicitud</th><th>Tipo y objeto</th><th>Origen → destino</th><th>Fecha solicitada</th><th>Solicitante</th><th class="text-right">Resolución</th></tr></thead>
@@ -58,7 +59,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
                     <td><?= esc(fechaCorta($s['fecha_hora_solicitada'])) ?></td>
                     <td><?= esc($s['solicitante']) ?><p class="td-subtitle"><?= esc($s['area_nombre'] ?? 'Sin área') ?></p></td>
                     <td class="text-right acciones-fila">
-                        <a class="btn btn-outline-sm" href="<?= esc(enlaceDetalle((int) $s['id_solicitud'])) ?>">Ver detalle</a>
+                        <a class="btn btn-outline-sm" href="<?= esc(enlaceDetalle((int) $s['id_solicitud'])) ?>" data-detalle-modal data-titulo="<?= esc($codigo) ?>">Ver detalle</a>
                         <?php if ($propia): ?>
                             <span class="badge badge-gray" title="Nadie puede aprobar su propia solicitud">Solicitud propia</span>
                         <?php else: ?>
@@ -75,6 +76,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
         </table>
     </div>
     <?= $paginacion->html('solicitud(es) pendiente(s)', ['tipo' => $tipo, 'especiales' => $soloEspeciales ? '1' : '']) ?>
+    </div>
 </section>
 
 <div class="modal-fondo" id="modalResolver" hidden>
@@ -94,8 +96,10 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-resolver]').forEach(function (b) {
-        b.addEventListener('click', function () {
+    // Delegado: la tabla se reemplaza al filtrar en tiempo real
+    document.addEventListener('click', function (e) {
+        const b = e.target.closest('[data-resolver]');
+        if (b) {
             const aprobar = b.dataset.resolver === 'aprobar';
             document.getElementById('resolverAccion').value = b.dataset.resolver;
             document.getElementById('resolverId').value = b.dataset.id;
@@ -110,7 +114,7 @@ document.addEventListener('DOMContentLoaded', function () {
             boton.className = 'btn ' + (aprobar ? 'btn-exito' : 'btn-peligro');
             document.getElementById('resolverObs').value = '';
             SIGSM.abrirModal('modalResolver');
-        });
+        }
     });
     SIGSM.enviarFormulario(document.getElementById('formResolver'), '../Controlador/procesar-solicitud.php');
 });

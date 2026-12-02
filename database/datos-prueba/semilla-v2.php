@@ -133,10 +133,11 @@ $flota->registrarIndisponibilidad($m3, $manana->setTime(16, 0), $manana->setTime
 $ok('Flota: 5 unidades (1 en mantenimiento, 1 con limpieza pendiente, 1 disponible hasta las 16:00 de mañana)');
 
 // ---------------------------------------------------------------- Documentos (PDF generados, ficticios)
-function pdfFicticio(string $titulo): string
+function pdfFicticio(string $titulo, bool $neutro = false): string
 {
-    $texto = 'S.I.G.S.M. - DOCUMENTO DE EJEMPLO: ' . preg_replace('/[^A-Za-z0-9 .,:-]/', '', iconv('UTF-8', 'ASCII//TRANSLIT', $titulo));
-    $contenido = "BT /F1 16 Tf 60 760 Td ($texto) Tj ET\nBT /F1 11 Tf 60 730 Td (Contenido ficticio de ejemplo, sin validez institucional.) Tj ET";
+    // Instancia compartida (2.0.5): sin «de ejemplo», pero el PDF sigue diciendo que no tiene validez
+    $texto = 'S.I.G.S.M. - ' . ($neutro ? 'SIN VALIDEZ INSTITUCIONAL: ' : 'DOCUMENTO DE EJEMPLO: ') . preg_replace('/[^A-Za-z0-9 .,:-]/', '', iconv('UTF-8', 'ASCII//TRANSLIT', $titulo));
+    $contenido = "BT /F1 16 Tf 60 760 Td ($texto) Tj ET\nBT /F1 11 Tf 60 730 Td (" . ($neutro ? 'Documento del entorno de validacion de S.I.G.S.M. No usar con pacientes.' : 'Contenido ficticio de ejemplo, sin validez institucional.') . ") Tj ET";
     $objs = [
         '<< /Type /Catalog /Pages 2 0 R >>',
         '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
@@ -171,7 +172,7 @@ foreach ([
     ['Protocolo interno de traslado de historias clínicas', 'Dpto. Clínico de medicina', 1],
 ] as [$titulo, $cat, $conf]) {
     $archivo = 'doc_' . bin2hex(random_bytes(8)) . '.pdf';
-    file_put_contents($carpeta . $archivo, pdfFicticio($titulo));
+    file_put_contents($carpeta . $archivo, pdfFicticio($titulo, $demo));
     $pdo->prepare('INSERT INTO documento (titulo, descripcion, archivo_url, fecha_carga, id_categoria, id_usuario_carga, activo, confidencial)
                    VALUES (:t, :d, :a, DATE_SUB(CURDATE(), INTERVAL 400 DAY), :c, :u, 1, :conf)')
         ->execute([':t' => $titulo, ':d' => 'Documento de ejemplo con contenido ficticio.', ':a' => 'uploads/documentos/' . $archivo, ':c' => $cats[$cat] ?? array_values($cats)[0], ':u' => $ids['docs'], ':conf' => $conf]);
@@ -326,6 +327,13 @@ for ($k = 1; $k <= 24; $k++) {
     $hist->execute([':s' => $sid, ':t' => $tid, ':e' => $idEst['FINALIZADO'], ':es' => null, ':a' => 'EN_CURSO', ':u' => $ids['chofer1'], ':f' => $cuando->modify('+55 minutes')->format('Y-m-d H:i:s'), ':o' => 'Traslado finalizado']);
 }
 $ok('Historial: 24 traslados finalizados en los últimos 24 días');
+
+// Instancia compartida: textos neutros (sin «ficticio», «de ejemplo»). Ver textos-neutros.php.
+if ($demo) {
+    require_once __DIR__ . '/textos-neutros.php';
+    $r = neutralizarTextos($pdo);
+    $ok('Textos neutros: ' . array_sum($r['cambios']) . ' valor(es) en ' . count($r['cambios']) . ' columna(s); restan: ' . ($r['resto'] ? json_encode($r['resto']) : 'ninguno'));
+}
 
 unset($_SESSION['id_usuario']);
 echo "Semilla aplicada ($S).\n";

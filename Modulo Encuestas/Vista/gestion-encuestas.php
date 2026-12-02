@@ -69,14 +69,15 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 <?php if ($verComentarios): ?>
 <section class="table-section" id="comentarios">
     <div class="table-toolbar"><h2 class="table-title">Comentarios de los últimos 12 meses</h2></div>
-    <form class="filtros-linea" method="get" action="#comentarios">
+    <form class="filtros-linea" method="get" action="#comentarios" id="filtrosComentarios" data-filtro-vivo="listaComentarios">
         <div class="form-group ancho"><label class="form-label" for="cDoc">Documento</label>
             <select class="form-control" id="cDoc" name="documento"><option value="">Todos</option>
                 <?php foreach ($documentos as $d): ?><option value="<?= (int) $d['id_documento'] ?>"<?= $idDocFiltro === (int) $d['id_documento'] ? ' selected' : '' ?>><?= esc($d['titulo']) ?></option><?php endforeach; ?></select></div>
         <?php if ($administra): ?><div class="form-group"><label class="casilla"><input type="checkbox" name="ocultos" value="1"<?= $verOcultos ? ' checked' : '' ?>> Incluir comentarios ocultos</label></div><?php endif; ?>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Filtrar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Filtrar</button><a class="btn btn-outline-sm" href="gestion-encuestas.php#comentarios" data-limpiar-filtros="filtrosComentarios">Limpiar filtros</a></div>
     </form>
     <p class="texto-pequeno" style="padding:10px 24px 0">Por anonimato se muestra solo el mes y año. Orden: del más reciente al más antiguo.<?= $administra ? ' Ocultar un comentario lo retira de las estadísticas; no se borra.' : '' ?></p>
+    <div id="listaComentarios" class="lista-comentarios">
     <div style="padding:0 24px">
     <?php foreach ($comentarios as $c): ?>
         <div class="comentario-item<?= $c['comentario_oculto'] ? ' oculto' : '' ?>">
@@ -88,6 +89,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
     <?php if ($comentarios === []): ?><p class="tabla-vacia">Sin comentarios para los filtros elegidos.</p><?php endif; ?>
     </div>
     <?= $paginacion->html('comentarios', ['documento' => $idDocFiltro, 'ocultos' => $verOcultos ? '1' : '']) ?>
+    </div>
 </section>
 <?php endif; ?>
 <script>
@@ -100,12 +102,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (r.exito) { setTimeout(function () { location.reload(); }, 600); } else { c.checked = !c.checked; }
         });
     });
-    document.querySelectorAll('[data-moderar]').forEach(function (b) {
-        b.addEventListener('click', async function () {
-            const r = await SIGSM.post(URL, { accion: 'moderar', id_encuesta: b.dataset.moderar, ocultar: b.dataset.ocultar });
-            SIGSM.aviso(r.mensaje, r.exito ? 'exito' : 'error');
-            if (r.exito) { setTimeout(function () { location.reload(); }, 600); }
-        });
+    // Delegado: la lista de comentarios se reemplaza al filtrar o paginar (sin recargar ni mover la pantalla)
+    document.addEventListener('click', async function (e) {
+        const b = e.target.closest('[data-moderar]');
+        if (!b) { return; }
+        b.disabled = true;
+        const r = await SIGSM.post(URL, { accion: 'moderar', id_encuesta: b.dataset.moderar, ocultar: b.dataset.ocultar });
+        SIGSM.aviso(r.mensaje, r.exito ? 'exito' : 'error');
+        b.disabled = false;
+        if (r.exito) { SIGSM.recargarFiltros(document.getElementById('filtrosComentarios')); }
     });
 });
 </script>

@@ -74,15 +74,16 @@
             tipo.focus();
             return;
         }
-        const boton = document.getElementById('btnRegistrar');
-        boton.disabled = true;
+        // Hay dos botones de envío (resumen y final del formulario): se deshabilitan ambos
+        const botones = form.querySelectorAll('button[type=submit]');
+        botones.forEach(function (b) { b.disabled = true; });
         const datos = new FormData(form);
         // No se envían los campos ocultos que no corresponden al tipo
         form.querySelectorAll('.campo-oculto input, .campo-oculto select, .campo-oculto textarea').forEach(function (c) {
             if (c.name && c.type !== 'radio') { datos.delete(c.name); }
         });
         const r = await SIGSM.post(URL, datos);
-        boton.disabled = false;
+        botones.forEach(function (b) { b.disabled = false; });
         if (r.exito) {
             document.getElementById('textoExito').textContent = r.mensaje + (r.aviso ? ' ' + r.aviso : '');
             exito.hidden = false;

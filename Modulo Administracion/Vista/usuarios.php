@@ -45,14 +45,15 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
 </div>
 
 <section class="table-section">
-    <form class="filtros-linea" method="get">
-        <div class="form-group ancho"><label class="form-label" for="uQ">Buscar</label><input class="form-control" id="uQ" name="q" value="<?= esc($busqueda) ?>" placeholder="Cédula, nombre, apellido o email"></div>
+    <form class="filtros-linea" method="get" id="filtrosUsuarios" data-filtro-vivo="resultadosUsuarios" role="search">
+        <div class="form-group ancho"><label class="form-label" for="uQ">Buscar</label><input class="form-control" type="search" id="uQ" name="q" value="<?= esc($busqueda) ?>" placeholder="Cédula, nombre, apellido o email" autocomplete="off"></div>
         <div class="form-group"><label class="form-label" for="uArea">Área</label>
             <select class="form-control" id="uArea" name="area"><option value="">Todas</option><?php foreach ($areas as $a): ?><option value="<?= (int) $a['id_area'] ?>"<?= $idArea === (int) $a['id_area'] ? ' selected' : '' ?>><?= esc($a['nombre']) ?></option><?php endforeach; ?></select></div>
         <div class="form-group"><label class="form-label" for="uEstado">Estado</label>
             <select class="form-control" id="uEstado" name="estado"><option value="">Todos</option><option value="activo"<?= $estado === 'activo' ? ' selected' : '' ?>>Activos</option><option value="suspendido"<?= $estado === 'suspendido' ? ' selected' : '' ?>>Suspendidos</option></select></div>
-        <div class="form-group"><button class="btn btn-primary" type="submit">Buscar</button></div>
+        <div class="form-group acciones-filtro"><button class="btn btn-primary solo-sin-js" type="submit">Buscar</button><a class="btn btn-outline-sm" href="usuarios.php" data-limpiar-filtros="filtrosUsuarios">Limpiar filtros</a></div>
     </form>
+    <div id="resultadosUsuarios">
     <div class="table-responsive">
         <table class="data-table">
             <thead><tr><th>Usuario</th><th>Cédula</th><th>Área</th><th>Roles vigentes</th><th>Último acceso</th><th>Estado</th><th class="text-right">Acciones</th></tr></thead>
@@ -87,6 +88,7 @@ require __DIR__ . '/../../Servicios Comunes/Vista General/encabezado.php';
             <span class="actual"><?= $pagina ?> / <?= $paginas ?></span>
             <?php if ($pagina < $paginas): ?><a href="<?= esc($enlace($pagina + 1)) ?>">Siguiente</a><?php endif; ?>
         </div>
+    </div>
     </div>
 </section>
 
