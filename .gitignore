@@ -47,3 +47,6 @@ CREDENCIALES*
 *credenciales*.json
 usuarios-demo.php
 secretos/
+
+# --- Documento de continuidad (rutas de infraestructura; uso interno del equipo) ---
+CONTINUIDAD-*.md

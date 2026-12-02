@@ -1,4 +1,6 @@
-# S.I.G.S.M. V2 — Informe de cierre de etapa (versión 2.0.2)
+# S.I.G.S.M. V2 — Informe de cierre de etapa (versiones 2.0.2 a 2.0.4)
+
+> Las secciones 1 a 11 describen la versión 2.0.2. La sección 12 resume las versiones 2.0.3 y 2.0.4, hoy publicadas.
 
 **Fecha:** 2 de diciembre de 2026 · **Rama:** `v2` · **Instancia compartida:** https://v2.sigsm.xyz
 
@@ -145,8 +147,8 @@ de la actualización; sus contenedores siguen en ejecución sin reinicio; https:
 
 ### 9.1 Observaciones
 
-1. Durante la jornada, desde una sesión del equipo, se cambió la contraseña de la cuenta de chofer de ejemplo desde «Mi cuenta» (queda en la auditoría). Por eso la verificación sobre la instancia da 39/41 y la hoja de acceso confidencial ya no coincide para esa cuenta. No se restableció sin confirmación.
-2. El envío de la rama al repositorio requiere las credenciales de GitHub de un integrante.
+1. Durante la jornada, desde una sesión del equipo, se cambió la contraseña de la cuenta de chofer de ejemplo desde «Mi cuenta» (queda en la auditoría). Por eso la verificación sobre la instancia dio 39/41. **Resuelto en §12:** el responsable confirmó que fue una prueba autorizada y se restauró la credencial de prueba documentada (41/41).
+2. El envío de la rama al repositorio remoto queda **en espera por decisión del responsable** (no se hace push).
 
 ## 10. Pendientes institucionales
 
@@ -162,9 +164,45 @@ Requieren validación o decisión del Hospital (no se presentan como terminados)
 - Fecha de inicio institucional para consultas históricas (hoy 01/01/2025, configurable).
 - Recuperación de contraseña por correo, carga masiva de usuarios, notificaciones y pantalla para TV (no implementadas).
 - Plazo de retención de la auditoría (hoy se conserva completa).
+- Consulta de las solicitudes del área por un funcionario sin poder resolverlas: posible con un rol de solo consulta (permiso de historial con alcance de área), sin cambios de código; requiere decisión porque amplía lo que esa persona ve.
 
 ## 11. Pendientes técnicos
 
 - Pruebas de volumen del historial y la planificación con decenas de miles de traslados (la paginación ya es SQL; falta medir con ese volumen).
 - Contraste y navegación por teclado: revisión formal de accesibilidad.
 - HSTS con `max-age` corto en la instancia compartida (adecuado para una instancia de validación; ampliarlo si pasa a producción).
+
+## 12. Actualizaciones 2.0.3 y 2.0.4 (2 de diciembre de 2026)
+
+### 12.1 Cambios
+
+| Versión | Commit | Cambio |
+|---|---|---|
+| 2.0.3 | `779c564` | **Búsqueda del funcionario** en «Mis solicitudes»: texto (código, origen, destino, tipo), tipo y período de fecha solicitada, combinables con las pestañas de estado y la paginación. La condición de alcance (solo solicitudes propias) es fija; los filtros reutilizan los del modelo. Fechas validadas en servidor y rango invertido ordenado. 8 pruebas nuevas. |
+| — | `c5740ce` | `pruebas/verificar-funcionario.php`: verificación **de solo lectura** del perfil funcionario sobre una instancia desplegada (12 controles). |
+| 2.0.4 | `3c99fc0` | Corrección: en celulares la cabecera de página dejaba un hueco vacío de 320 px (la regla de tablet `flex: 1 1 320px` se aplicaba como altura con la cabecera en columna). Recursos con `?v=2.0.4`. |
+
+### 12.2 Perfil funcionario (solicitante + lector de documentos)
+
+- **Puede:** buscar y filtrar sus solicitudes (código, texto, tipo, estado, fechas); ver estado, resolución, motivo de rechazo y seguimiento con registro de actividad; crear solicitudes y cancelar las propias pendientes; buscar, ver y descargar documentos comunes; usar «Mi cuenta».
+- **No puede:** ver solicitudes ajenas ni de otras áreas (la búsqueda no las devuelve; el acceso directo responde 404 y queda auditado); aprobar, rechazar, planificar, asignar; abrir flota, administración, auditoría, documentación confidencial ni carga de documentos (403); aprobar por la API (403). El sistema no elimina registros: cancela, suspende o desactiva.
+- **No existe** una pantalla de consulta por área para funcionarios comunes; ver §10.
+- En el escenario de capacitación, la cuenta «Solicitante» tiene además una delegación temporal de «Analista de encuestas» (vence el 09/12/2026) para mostrar las delegaciones; por eso ve «Estadísticas».
+
+### 12.3 Pruebas
+
+| Prueba | Resultado |
+|---|---|
+| Pruebas de integración en local (131 + 8) | **139 / 139**, 0 advertencias PHP |
+| Las mismas pruebas con las imágenes 2.0.3 y 2.0.4 en un entorno aislado y temporal del servidor | **139 / 139** en ambas, 0 advertencias PHP |
+| Verificación no destructiva de la instancia (13 inicios de sesión + permisos por perfil + circuito) | **41 / 41** (2.0.3) |
+| Verificación de solo lectura del funcionario | **12 / 12** local, 2.0.3 y 2.0.4 |
+| Responsive con navegador real: 23 pantallas × 6 anchos (1920, 1366, 1024, 768, 390, 360) = 138 combinaciones | 0 desbordes de página; los únicos elementos más anchos están dentro de contenedores con desplazamiento propio (agenda de flota y gráfico de columnas) |
+| Correspondencia código ↔ sitio (2.0.4) | 104 archivos idénticos al commit `3c99fc0` en la imagen y en el contenedor en ejecución |
+| V1 | 24 tablas con suma idéntica a la tomada antes de 2.0.2; contenedores sin reinicio |
+
+### 12.4 Credenciales de prueba y documentación
+
+- La contraseña de prueba de la cuenta de chofer se restauró al valor documentado (autorizado por el responsable; respaldo previo y registro en la auditoría como `usuario.contrasena.restablecimiento_prueba`). Las 13 cuentas inician sesión.
+- Manual 2.0.4 (DOCX y PDF) regenerado con capturas nuevas: sección nueva «Consultas del funcionario», funciones administrativas en la Parte II, **un único código QR** por documento con destino verificado (decodificación independiente: `https://v2.sigsm.xyz`, que abre el inicio de sesión), sin menciones a «demo». Los documentos con credenciales de prueba se mantienen fuera del repositorio.
+- No se hizo push de la rama `v2` (decisión del responsable).
