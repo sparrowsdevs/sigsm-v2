@@ -54,7 +54,7 @@ function esc(?string $texto): string
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="assets/css/panel-documentacion.css">
+    <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.2">
     <link rel="stylesheet" href="assets/css/repositorio-publico.css">
 </head>
 <body class="pagina-publica">
@@ -118,11 +118,13 @@ function esc(?string $texto): string
                             Descargar PDF
                         </a>
                     </div>
+                    <?php if ($documento['encuesta_habilitada']): ?>
                     <a class="enlace-opinion"
                        href="<?= esc('../../Modulo%20Encuestas/Vista/encuesta.php?id=' . (int) $documento['id_documento'] . '&t=' . rawurlencode($token)) ?>">
                         <span class="material-symbols-outlined icon-sm">rate_review</span>
                         Dejar mi opinión sobre este documento
                     </a>
+                    <?php endif; ?>
                 </div>
             <?php endforeach; ?>
         </section>

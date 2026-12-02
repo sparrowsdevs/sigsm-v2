@@ -1,18 +1,21 @@
 <?php
 /*
- * Acceso exclusivo para usuarios con sesión activa y rol Administrador.
- * CRUD real de documentos, conectado a la base de datos.
+ * Carga y gestión de documentos.
+ * V2: documentos COMUNES (documentos.documento.gestionar) y CONFIDENCIALES
+ * (documentos.confidencial.gestionar) con permisos separados; el servidor vuelve a verificarlo.
  */
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 
 $auth = new AuthController();
-$auth->protegerRuta('Administrador');
+$auth->protegerVista(['documentos.documento.gestionar', 'documentos.confidencial.gestionar']);
 
 $paginaActual = 'cargar-documento';
+$puedeComunes = Autorizacion::puede('documentos.documento.gestionar');
+$puedeConf = Autorizacion::puede('documentos.confidencial.gestionar');
 
 $documentoModelo = new DocumentoModelo();
-$documentos = $documentoModelo->listarTodos();
+$documentos = $documentoModelo->listarParaGestion($puedeComunes, $puedeConf);
 $categorias = $documentoModelo->obtenerCategorias();
 
 $totalActivos = count(array_filter($documentos, fn($d) => (bool) $d['activo']));
@@ -23,6 +26,7 @@ $totalSuspendidos = count($documentos) - $totalActivos;
 <head>
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <meta name="csrf-token" content="<?= esc(Csrf::token()) ?>">
     <title>Hospital de Clínicas - Gestión de Documentos</title>
 
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
@@ -45,7 +49,7 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                     </div>
                     <button class="btn btn-primary" type="button" onclick="abrirModalCreacion()">
                         <span class="material-symbols-outlined icon-sm">add</span>
-                        + Cargar Nuevo Documento
+                        Cargar Nuevo Documento
                     </button>
                 </div>
 
@@ -99,7 +103,7 @@ $totalSuspendidos = count($documentos) - $totalActivos;
 
                                 <?php foreach ($documentos as $doc): ?>
                                 <tr>
-                                    <td class="font-bold text-primary"><?= htmlspecialchars($doc['titulo'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="font-bold text-primary"><?= htmlspecialchars($doc['titulo'], ENT_QUOTES, 'UTF-8') ?><?php if ($doc['confidencial']): ?> <span class="badge badge-error" title="Documento confidencial: no se publica en el QR">Confidencial</span><?php endif; ?></td>
                                     <td><span class="badge badge-secondary"><?= htmlspecialchars($doc['nombre_categoria'], ENT_QUOTES, 'UTF-8') ?></span></td>
                                     <td class="text-secondary"><?= htmlspecialchars($doc['fecha_carga'], ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="text-secondary"><?= htmlspecialchars($doc['fecha_modificacion'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
@@ -123,13 +127,8 @@ $totalSuspendidos = count($documentos) - $totalActivos;
 
                                             <button
                                                 class="icon-action text-secondary hover-blue"
-                                                title="Editar documento"
-                                                onclick="abrirModalEdicion(
-                                                    <?= (int) $doc['id_documento'] ?>,
-                                                    '<?= htmlspecialchars(addslashes($doc['titulo']), ENT_QUOTES, 'UTF-8') ?>',
-                                                    '<?= htmlspecialchars(addslashes($doc['descripcion'] ?? ''), ENT_QUOTES, 'UTF-8') ?>',
-                                                    <?= (int) $doc['id_categoria'] ?>
-                                                )">
+                                                title="Editar documento" type="button"
+                                                data-doc="<?= esc(json_encode(['id' => (int) $doc['id_documento'], 'titulo' => $doc['titulo'], 'descripcion' => $doc['descripcion'] ?? '', 'categoria' => (int) $doc['id_categoria'], 'confidencial' => (int) $doc['confidencial']], JSON_UNESCAPED_UNICODE)) ?>">
                                                 <span class="material-symbols-outlined icon-sm">edit</span>
                                             </button>
 
@@ -201,6 +200,13 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                         </div>
                     </div>
 
+
+                    <?php if ($puedeConf): ?>
+                    <div class="form-group mt-sm">
+                        <label class="form-label" for="crearConfidencial"><input type="checkbox" id="crearConfidencial" name="confidencial" value="1"<?= $puedeComunes ? '' : ' checked disabled' ?>> Documento confidencial (no se publica en el QR; consulta auditada)</label>
+                        <?php if (!$puedeComunes): ?><input type="hidden" name="confidencial" value="1"><?php endif; ?>
+                    </div>
+                    <?php endif; ?>
                     <div class="form-group mt-sm">
                         <label class="form-label" for="crearArchivo">Archivo PDF</label>
                         <input class="form-input" id="crearArchivo" name="archivo" type="file" accept="application/pdf" required>
@@ -260,6 +266,12 @@ $totalSuspendidos = count($documentos) - $totalActivos;
                         </div>
                     </div>
 
+                                        <?php if ($puedeConf): ?>
+                    <div class="form-group mt-sm">
+                        <label class="form-label" for="editConfidencial"><input type="checkbox" id="editConfidencial" name="confidencial" value="1"<?= $puedeComunes ? '' : ' checked disabled' ?>> Documento confidencial (no se publica en el QR; consulta auditada)</label>
+                        <?php if (!$puedeComunes): ?><input type="hidden" name="confidencial" value="1"><?php endif; ?>
+                    </div>
+                    <?php endif; ?>
                     <div class="form-group mt-sm">
                         <label class="form-label" for="editArchivo">Reemplazar archivo PDF</label>
                         <input class="form-input" id="editArchivo" name="archivo" type="file" accept="application/pdf">

@@ -1,9 +1,10 @@
 <?php
 /*
-
- * CRUD de documentos: alta, listado, edición y borrado lógico
- * (suspender/reactivar). Uso exclusivo del rol Administrador.
+ * Documentos: alta, listado, edición y borrado lógico (suspender/reactivar).
+ * V2: marca de CONFIDENCIAL (nunca se listan en el repositorio público ni en el panel común)
+ * y habilitación de la encuesta por documento.
  */
+declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Conexion BD/conexion.php';
 
@@ -16,167 +17,105 @@ class DocumentoModelo
         $this->conexion = Conexion::obtenerConexion();
     }
 
-    /**
-     * Lista todos los documentos activos, con el nombre de su categoría
-     */
+    private function sqlListado(): string
+    {
+        return "SELECT d.id_documento, d.titulo, d.descripcion, d.archivo_url, d.fecha_carga, d.fecha_modificacion, d.activo,
+                       d.confidencial, d.encuesta_habilitada, d.id_categoria, c.nombre_categoria,
+                       CONCAT(u.nombre, ' ', u.apellido) AS cargado_por
+                  FROM documento d
+                  INNER JOIN categoria c ON c.id_categoria = d.id_categoria
+                  INNER JOIN usuario u ON u.id_usuario = d.id_usuario_carga";
+    }
+
+    /** Documentos activos NO confidenciales (panel del personal y repositorio público del QR). */
     public function listarActivos(): array
     {
-        $sql = "SELECT
-                    d.id_documento, d.titulo, d.descripcion, d.archivo_url,
-                    d.fecha_carga, d.fecha_modificacion, d.activo,
-                    d.id_categoria, c.nombre_categoria,
-                    CONCAT(u.nombre, ' ', u.apellido) AS cargado_por
-                FROM documento d
-                INNER JOIN categoria c ON c.id_categoria = d.id_categoria
-                INNER JOIN usuario u ON u.id_usuario = d.id_usuario_carga
-                WHERE d.activo = TRUE
-                ORDER BY d.fecha_carga DESC";
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->execute();
-
-        return $consulta->fetchAll();
+        return $this->conexion->query($this->sqlListado() . ' WHERE d.activo = 1 AND d.confidencial = 0 ORDER BY d.fecha_carga DESC, d.id_documento DESC')->fetchAll();
     }
 
-    /**
-     * Lista TODOS los documentos (activos e inactivos), para el panel de
-     * administración donde también se ven los suspendidos.
-     */
-    public function listarTodos(): array
+    /** Documentos confidenciales (solo para quien tiene permiso). */
+    public function listarConfidenciales(bool $incluirSuspendidos): array
     {
-        $sql = "SELECT
-                    d.id_documento, d.titulo, d.descripcion, d.archivo_url,
-                    d.fecha_carga, d.fecha_modificacion, d.activo,
-                    d.id_categoria, c.nombre_categoria,
-                    CONCAT(u.nombre, ' ', u.apellido) AS cargado_por
-                FROM documento d
-                INNER JOIN categoria c ON c.id_categoria = d.id_categoria
-                INNER JOIN usuario u ON u.id_usuario = d.id_usuario_carga
-                ORDER BY d.fecha_carga DESC";
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->execute();
-
-        return $consulta->fetchAll();
+        return $this->conexion->query($this->sqlListado() . ' WHERE d.confidencial = 1' . ($incluirSuspendidos ? '' : ' AND d.activo = 1') . ' ORDER BY d.fecha_carga DESC, d.id_documento DESC')->fetchAll();
     }
 
-    /**
-     * Busca un documento por su ID (para precargar el formulario de edición).
-     */
+    /** Para la gestión: comunes y/o confidenciales según permisos. */
+    public function listarParaGestion(bool $comunes, bool $confidenciales): array
+    {
+        $cond = [];
+        if ($comunes) {
+            $cond[] = 'd.confidencial = 0';
+        }
+        if ($confidenciales) {
+            $cond[] = 'd.confidencial = 1';
+        }
+        if ($cond === []) {
+            return [];
+        }
+        return $this->conexion->query($this->sqlListado() . ' WHERE ' . implode(' OR ', $cond) . ' ORDER BY d.fecha_carga DESC, d.id_documento DESC')->fetchAll();
+    }
+
     public function buscarPorId(int $idDocumento): array|false
     {
-        $sql = 'SELECT id_documento, titulo, descripcion, archivo_url,
-                       id_categoria, activo
-                FROM documento
-                WHERE id_documento = :id_documento';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindParam(':id_documento', $idDocumento, PDO::PARAM_INT);
-        $consulta->execute();
-
+        $consulta = $this->conexion->prepare(
+            'SELECT id_documento, titulo, descripcion, archivo_url, id_categoria, activo, confidencial, encuesta_habilitada
+               FROM documento WHERE id_documento = :id'
+        );
+        $consulta->execute([':id' => $idDocumento]);
         return $consulta->fetch();
     }
 
-    /**
-     * Crea un nuevo documento.
-     */
-    public function crear(array $datos): int
+    public function crear(array $d): int
     {
-        $sql = 'INSERT INTO documento (titulo, descripcion, archivo_url, id_categoria, id_usuario_carga, activo)
-                VALUES (:titulo, :descripcion, :archivo_url, :id_categoria, :id_usuario_carga, TRUE)';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindValue(':titulo', $datos['titulo'], PDO::PARAM_STR);
-        $consulta->bindValue(':descripcion', $datos['descripcion'] ?? null, PDO::PARAM_STR);
-        $consulta->bindValue(':archivo_url', $datos['archivo_url'], PDO::PARAM_STR);
-        $consulta->bindValue(':id_categoria', $datos['id_categoria'], PDO::PARAM_INT);
-        $consulta->bindValue(':id_usuario_carga', $datos['id_usuario_carga'], PDO::PARAM_INT);
-        $consulta->execute();
-
+        $consulta = $this->conexion->prepare(
+            'INSERT INTO documento (titulo, descripcion, archivo_url, id_categoria, id_usuario_carga, activo, confidencial, encuesta_habilitada)
+             VALUES (:titulo, :descripcion, :archivo, :categoria, :usuario, 1, :conf, :enc)'
+        );
+        $consulta->execute([
+            ':titulo' => $d['titulo'], ':descripcion' => $d['descripcion'] ?? null, ':archivo' => $d['archivo_url'],
+            ':categoria' => $d['id_categoria'], ':usuario' => $d['id_usuario_carga'], ':conf' => !empty($d['confidencial']) ? 1 : 0,
+            ':enc' => !empty($d['confidencial']) ? 0 : 1,
+        ]);
         return (int) $this->conexion->lastInsertId();
     }
 
-    /**
-     * Actualiza los datos de un documento existente.
-     * Registra automáticamente la fecha de modificación.
-     */
-    public function actualizar(int $idDocumento, array $datos): bool
+    public function actualizar(int $idDocumento, array $d): bool
     {
-        $sql = 'UPDATE documento
-                SET titulo = :titulo,
-                    descripcion = :descripcion,
-                    archivo_url = :archivo_url,
-                    id_categoria = :id_categoria,
-                    fecha_modificacion = CURRENT_DATE()
-                WHERE id_documento = :id_documento';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindValue(':titulo', $datos['titulo'], PDO::PARAM_STR);
-        $consulta->bindValue(':descripcion', $datos['descripcion'] ?? null, PDO::PARAM_STR);
-        $consulta->bindValue(':archivo_url', $datos['archivo_url'], PDO::PARAM_STR);
-        $consulta->bindValue(':id_categoria', $datos['id_categoria'], PDO::PARAM_INT);
-        $consulta->bindValue(':id_documento', $idDocumento, PDO::PARAM_INT);
-
-        return $consulta->execute();
+        $consulta = $this->conexion->prepare(
+            'UPDATE documento SET titulo = :titulo, descripcion = :descripcion, archivo_url = :archivo, id_categoria = :categoria,
+                    confidencial = :conf, encuesta_habilitada = IF(:conf2 = 1, 0, encuesta_habilitada), fecha_modificacion = CURRENT_DATE()
+              WHERE id_documento = :id'
+        );
+        return $consulta->execute([
+            ':titulo' => $d['titulo'], ':descripcion' => $d['descripcion'] ?? null, ':archivo' => $d['archivo_url'],
+            ':categoria' => $d['id_categoria'], ':conf' => !empty($d['confidencial']) ? 1 : 0, ':conf2' => !empty($d['confidencial']) ? 1 : 0, ':id' => $idDocumento,
+        ]);
     }
 
-    /**
-     * Suspende (borrado lógico) un documento: activo = false.
-     */
     public function suspender(int $idDocumento): bool
     {
         return $this->actualizarEstado($idDocumento, false);
     }
 
-    /**
-     * Reactiva un documento previamente suspendido: activo = true.
-     */
     public function reactivar(int $idDocumento): bool
     {
         return $this->actualizarEstado($idDocumento, true);
     }
 
-    /**
-     * Elimina físicamente un documento. Uso restringido: preferir siempre
-     * suspender() (borrado lógico); esto solo se ofrece para el caso de
-     * un documento cargado por error y que nunca debió existir.
-     */
-    public function eliminarFisico(int $idDocumento): bool
+    public function cambiarEncuestaHabilitada(int $idDocumento, bool $habilitada): void
     {
-        $sql = 'DELETE FROM documento WHERE id_documento = :id_documento';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindParam(':id_documento', $idDocumento, PDO::PARAM_INT);
-
-        return $consulta->execute();
+        $this->conexion->prepare('UPDATE documento SET encuesta_habilitada = :h WHERE id_documento = :id AND confidencial = 0')
+            ->execute([':h' => $habilitada ? 1 : 0, ':id' => $idDocumento]);
     }
 
-    /*
-     * Obtiene el catálogo completo de categorías, para poblar el selector
-     * del formulario de carga/edición de documentos.
-     *
-     */
     public function obtenerCategorias(): array
     {
-        $sql = 'SELECT id_categoria, nombre_categoria FROM categoria ORDER BY nombre_categoria';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->execute();
-
-        return $consulta->fetchAll();
+        return $this->conexion->query('SELECT id_categoria, nombre_categoria FROM categoria WHERE activo = 1 ORDER BY nombre_categoria')->fetchAll();
     }
 
-    /**
-     * Método privado auxiliar: actualiza el campo activo de un documento.
-     */
     private function actualizarEstado(int $idDocumento, bool $estado): bool
     {
-        $sql = 'UPDATE documento SET activo = :activo WHERE id_documento = :id_documento';
-
-        $consulta = $this->conexion->prepare($sql);
-        $consulta->bindValue(':activo', $estado, PDO::PARAM_BOOL);
-        $consulta->bindParam(':id_documento', $idDocumento, PDO::PARAM_INT);
-
-        return $consulta->execute();
+        $consulta = $this->conexion->prepare('UPDATE documento SET activo = :activo WHERE id_documento = :id');
+        return $consulta->execute([':activo' => $estado ? 1 : 0, ':id' => $idDocumento]);
     }
 }

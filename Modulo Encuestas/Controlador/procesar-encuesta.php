@@ -61,7 +61,7 @@ if (trim((string) ($_POST['sitio_web'] ?? '')) !== '') {
 $textoId = trim((string) ($_POST['id_documento'] ?? ''));
 $idDocumento = preg_match('/^[1-9]\d{0,9}$/', $textoId) ? (int) $textoId : 0;
 $documento = $idDocumento > 0 ? (new DocumentoModelo())->buscarPorId($idDocumento) : false;
-if (!$documento || !$documento['activo']) {
+if (!$documento || !$documento['activo'] || $documento['confidencial'] || !$documento['encuesta_habilitada']) {
     responder(false, 'El documento ya no está disponible.', 404);
 }
 
@@ -100,7 +100,7 @@ if (mb_strlen($comentario, 'UTF-8') > EncuestaModelo::LARGO_MAXIMO_COMENTARIO) {
 
 // 6. Guardar
 try {
-    (new EncuestaModelo())->guardar($idDocumento, $calificacion, $utilidad, $comentario === '' ? null : $comentario);
+    (new EncuestaModelo())->guardar($idDocumento, (int) $documento['id_categoria'], $calificacion, $utilidad, $comentario === '' ? null : $comentario);
 } catch (Throwable $error) {
     error_log('[S.I.G.S.M. encuestas] ' . $error->getMessage());
     responder(false, 'No se pudo registrar su opinión. Intente nuevamente más tarde.', 500);

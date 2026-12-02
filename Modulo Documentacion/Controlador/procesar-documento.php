@@ -1,191 +1,115 @@
 <?php
 /*
- * Endpoint AJAX exclusivo del rol Administrador: procesa las acciones
- * del CRUD de documentos (crear, actualizar, suspender, reactivar),
- * incluyendo la subida real del archivo PDF al servidor.
- * Consumido por cargar-documento.js vía fetch(). Devuelve JSON.
+ * Endpoint del CRUD de documentos (crear, actualizar, suspender, reactivar) con subida real del PDF.
+ * V2: permisos separados para documentos COMUNES (documentos.documento.gestionar) y
+ * CONFIDENCIALES (documentos.confidencial.gestionar), CSRF y auditoría.
  */
-
 declare(strict_types=1);
-
-header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 
-// Carpeta física donde se guardan los PDFs (dentro de htdocs, accesible por URL)
 const CARPETA_UPLOADS = __DIR__ . '/../uploads/documentos/';
 const TAMANIO_MAXIMO_BYTES = 10 * 1024 * 1024; // 10 MB
 
 $auth = new AuthController();
+$gestion = ['documentos.documento.gestionar', 'documentos.confidencial.gestionar'];
+$accion = $auth->iniciarEndpoint(['crear' => $gestion, 'actualizar' => $gestion, 'suspender' => $gestion, 'reactivar' => $gestion], 'documentos');
 
-if (!$auth->sesionActiva() || !$auth->tieneRol('Administrador')) {
-    http_response_code(403);
-    echo json_encode(['exito' => false, 'mensaje' => 'No tiene permisos para realizar esta acción.']);
-    exit;
-}
-
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['exito' => false, 'mensaje' => 'Método no permitido.']);
-    exit;
-}
-
-/**
- * Valida y mueve un archivo subido a la carpeta de uploads.
- * Verifica el tipo MIME real del archivo (no solo su extensión declarada),
- * para evitar que se suba un ejecutable disfrazado de PDF.
- */
-function procesarArchivoSubido(array $archivo): array
+/** Valida y guarda el PDF (tipo MIME real, tamaño, nombre generado por el servidor). */
+function procesarArchivoSubido(array $archivo): string
 {
-    if ($archivo['error'] === UPLOAD_ERR_NO_FILE) {
-        return ['exito' => false, 'mensaje' => 'Debe seleccionar un archivo PDF.', 'rutaRelativa' => null];
+    if (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        throw new ReglaDeNegocioException('Debe seleccionar un archivo PDF.');
     }
     if ($archivo['error'] !== UPLOAD_ERR_OK) {
-        return ['exito' => false, 'mensaje' => 'Ocurrió un error al subir el archivo.', 'rutaRelativa' => null];
+        throw new ReglaDeNegocioException('Ocurrió un error al subir el archivo.');
     }
     if ($archivo['size'] > TAMANIO_MAXIMO_BYTES) {
-        return ['exito' => false, 'mensaje' => 'El archivo supera el tamaño máximo permitido (10 MB).', 'rutaRelativa' => null];
+        throw new ReglaDeNegocioException('El archivo supera el tamaño máximo permitido (10 MB).');
     }
-
-    
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-    $mimeReal = $finfo->file($archivo['tmp_name']);
-
-    if ($mimeReal !== 'application/pdf') {
-        return ['exito' => false, 'mensaje' => 'El archivo debe ser un PDF válido.', 'rutaRelativa' => null];
+    if ((new finfo(FILEINFO_MIME_TYPE))->file($archivo['tmp_name']) !== 'application/pdf') {
+        throw new ReglaDeNegocioException('El archivo debe ser un PDF válido.');
     }
-
     if (!is_dir(CARPETA_UPLOADS)) {
-        mkdir(CARPETA_UPLOADS, 0755, true);
+        mkdir(CARPETA_UPLOADS, 0750, true);
     }
-
-    // Nombre de archivo generado por el servidor 
-    $nombreArchivo = 'doc_' . bin2hex(random_bytes(8)) . '.pdf';
-    $destino = CARPETA_UPLOADS . $nombreArchivo;
-
-    if (!move_uploaded_file($archivo['tmp_name'], $destino)) {
-        return ['exito' => false, 'mensaje' => 'No se pudo guardar el archivo en el servidor.', 'rutaRelativa' => null];
+    $nombre = 'doc_' . bin2hex(random_bytes(8)) . '.pdf';
+    if (!move_uploaded_file($archivo['tmp_name'], CARPETA_UPLOADS . $nombre)) {
+        throw new RuntimeException('No se pudo guardar el archivo en el servidor.');
     }
-
-    // Ruta relativa a "Modulo Documentacion/", para armar el link desde cualquier vista
-    return ['exito' => true, 'mensaje' => '', 'rutaRelativa' => 'uploads/documentos/' . $nombreArchivo];
+    return 'uploads/documentos/' . $nombre;
 }
 
-$accion = $_POST['accion'] ?? '';
-$idDocumento = isset($_POST['id_documento']) ? (int) $_POST['id_documento'] : 0;
-
-if ($accion !== 'crear' && $idDocumento <= 0) {
-    echo json_encode(['exito' => false, 'mensaje' => 'Documento inválido.']);
-    exit;
+/** Exige el permiso que corresponde a la confidencialidad del documento. */
+function exigirPermisoDocumento(bool $confidencial): void
+{
+    $permiso = $confidencial ? 'documentos.confidencial.gestionar' : 'documentos.documento.gestionar';
+    if (!Autorizacion::puede($permiso)) {
+        Auditoria::registrarSeguro('acceso.denegado', 'documento', null, "Requiere $permiso");
+        Http::json(false, $confidencial ? 'No tiene permiso para gestionar documentos confidenciales.' : 'No tiene permiso para gestionar documentos comunes.', [], 403);
+    }
 }
 
-$documentoModelo = new DocumentoModelo();
+$modelo = new DocumentoModelo();
+$idDocumento = preg_match('/^[1-9]\d{0,9}$/', (string) ($_POST['id_documento'] ?? '')) ? (int) $_POST['id_documento'] : 0;
+$titulo = trim((string) ($_POST['titulo'] ?? ''));
+$descripcion = trim((string) ($_POST['descripcion'] ?? ''));
+$idCategoria = (int) ($_POST['id_categoria'] ?? 0);
+$confidencial = ($_POST['confidencial'] ?? '0') === '1';
+
+$validarDatos = static function () use ($titulo, $descripcion, $idCategoria, $modelo): void {
+    if ($titulo === '' || mb_strlen($titulo) > 200) {
+        throw new ReglaDeNegocioException('El título es obligatorio (máximo 200 caracteres).');
+    }
+    if (mb_strlen($descripcion) > 500) {
+        throw new ReglaDeNegocioException('La descripción no puede superar 500 caracteres.');
+    }
+    if (!in_array($idCategoria, array_map('intval', array_column($modelo->obtenerCategorias(), 'id_categoria')), true)) {
+        throw new ReglaDeNegocioException('Seleccione una categoría válida.');
+    }
+};
 
 switch ($accion) {
     case 'crear':
-        $titulo = trim($_POST['titulo'] ?? '');
-        $descripcion = trim($_POST['descripcion'] ?? '');
-        $idCategoria = isset($_POST['id_categoria']) ? (int) $_POST['id_categoria'] : 0;
-
-        if ($titulo === '') {
-            echo json_encode(['exito' => false, 'mensaje' => 'El título es obligatorio.']);
-            exit;
-        }
-        if ($idCategoria <= 0) {
-            echo json_encode(['exito' => false, 'mensaje' => 'Debe seleccionar una categoría.']);
-            exit;
-        }
-
-        $resultadoArchivo = procesarArchivoSubido($_FILES['archivo'] ?? ['error' => UPLOAD_ERR_NO_FILE]);
-        if (!$resultadoArchivo['exito']) {
-            echo json_encode(['exito' => false, 'mensaje' => $resultadoArchivo['mensaje']]);
-            exit;
-        }
-
-        $documentoModelo->crear([
-            'titulo' => $titulo,
-            'descripcion' => $descripcion !== '' ? $descripcion : null,
-            'archivo_url' => $resultadoArchivo['rutaRelativa'],
-            'id_categoria' => $idCategoria,
-            'id_usuario_carga' => (int) $_SESSION['id_usuario'],
+        exigirPermisoDocumento($confidencial);
+        $validarDatos();
+        $ruta = procesarArchivoSubido($_FILES['archivo'] ?? ['error' => UPLOAD_ERR_NO_FILE]);
+        $id = $modelo->crear([
+            'titulo' => $titulo, 'descripcion' => $descripcion !== '' ? $descripcion : null, 'archivo_url' => $ruta,
+            'id_categoria' => $idCategoria, 'id_usuario_carga' => $auth->idUsuario(), 'confidencial' => $confidencial,
         ]);
-
-        echo json_encode(['exito' => true, 'mensaje' => 'Documento cargado correctamente.']);
-        break;
+        Auditoria::registrar('documento.crear', 'documento', $id, null, ['titulo' => $titulo, 'confidencial' => $confidencial, 'id_categoria' => $idCategoria]);
+        Http::json(true, 'Documento cargado correctamente.');
 
     case 'actualizar':
-        $titulo = trim($_POST['titulo'] ?? '');
-        $descripcion = trim($_POST['descripcion'] ?? '');
-        $idCategoria = isset($_POST['id_categoria']) ? (int) $_POST['id_categoria'] : 0;
-
-        if ($titulo === '') {
-            echo json_encode(['exito' => false, 'mensaje' => 'El título es obligatorio.']);
-            exit;
+        $actual = $modelo->buscarPorId($idDocumento);
+        if ($actual === false) {
+            Http::json(false, 'El documento no existe.', [], 404);
         }
-        if ($idCategoria <= 0) {
-            echo json_encode(['exito' => false, 'mensaje' => 'Debe seleccionar una categoría.']);
-            exit;
+        exigirPermisoDocumento((bool) $actual['confidencial']);
+        exigirPermisoDocumento($confidencial);
+        $validarDatos();
+        $ruta = $actual['archivo_url'];
+        $archivo = $_FILES['archivo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+        if ($archivo['error'] !== UPLOAD_ERR_NO_FILE) {
+            // El PDF anterior se CONSERVA en disco (trazabilidad): solo cambia la referencia.
+            $ruta = procesarArchivoSubido($archivo);
         }
-
-        $documentoActual = $documentoModelo->buscarPorId($idDocumento);
-        if ($documentoActual === false) {
-            echo json_encode(['exito' => false, 'mensaje' => 'El documento no existe.']);
-            exit;
-        }
-
-        // Reemplazar el archivo es opcional al editar: si no suben uno nuevo,
-        // se conserva el que ya estaba guardado.
-        $rutaArchivo = $documentoActual['archivo_url'];
-        $archivoSubido = $_FILES['archivo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
-
-        if ($archivoSubido['error'] !== UPLOAD_ERR_NO_FILE) {
-            $resultadoArchivo = procesarArchivoSubido($archivoSubido);
-            if (!$resultadoArchivo['exito']) {
-                echo json_encode(['exito' => false, 'mensaje' => $resultadoArchivo['mensaje']]);
-                exit;
-            }
-
-            // Borra el PDF anterior del disco, ya reemplazado por el nuevo
-            $rutaFisicaAnterior = __DIR__ . '/../' . $documentoActual['archivo_url'];
-            if (is_file($rutaFisicaAnterior)) {
-                unlink($rutaFisicaAnterior);
-            }
-
-            $rutaArchivo = $resultadoArchivo['rutaRelativa'];
-        }
-
-        $ok = $documentoModelo->actualizar($idDocumento, [
-            'titulo' => $titulo,
-            'descripcion' => $descripcion !== '' ? $descripcion : null,
-            'archivo_url' => $rutaArchivo,
-            'id_categoria' => $idCategoria,
-        ]);
-
-        echo json_encode([
-            'exito' => $ok,
-            'mensaje' => $ok ? 'Documento actualizado correctamente.' : 'No se pudo actualizar el documento.',
-        ]);
-        break;
+        $modelo->actualizar($idDocumento, ['titulo' => $titulo, 'descripcion' => $descripcion !== '' ? $descripcion : null, 'archivo_url' => $ruta, 'id_categoria' => $idCategoria, 'confidencial' => $confidencial]);
+        Auditoria::registrar('documento.editar', 'documento', $idDocumento,
+            ['titulo' => $actual['titulo'], 'confidencial' => (bool) $actual['confidencial'], 'archivo' => basename($actual['archivo_url'])],
+            ['titulo' => $titulo, 'confidencial' => $confidencial, 'archivo' => basename($ruta)]);
+        Http::json(true, 'Documento actualizado correctamente.');
 
     case 'suspender':
-        $ok = $documentoModelo->suspender($idDocumento);
-        echo json_encode([
-            'exito' => $ok,
-            'mensaje' => $ok ? 'Documento suspendido correctamente.' : 'No se pudo suspender el documento.',
-        ]);
-        break;
-
     case 'reactivar':
-        $ok = $documentoModelo->reactivar($idDocumento);
-        echo json_encode([
-            'exito' => $ok,
-            'mensaje' => $ok ? 'Documento reactivado correctamente.' : 'No se pudo reactivar el documento.',
-        ]);
-        break;
-
-    default:
-        echo json_encode(['exito' => false, 'mensaje' => 'Acción no reconocida.']);
-        break;
-        
+        $actual = $modelo->buscarPorId($idDocumento);
+        if ($actual === false) {
+            Http::json(false, 'El documento no existe.', [], 404);
+        }
+        exigirPermisoDocumento((bool) $actual['confidencial']);
+        $accion === 'suspender' ? $modelo->suspender($idDocumento) : $modelo->reactivar($idDocumento);
+        Auditoria::registrar('documento.' . $accion, 'documento', $idDocumento, ['activo' => (bool) $actual['activo']], ['activo' => $accion === 'reactivar']);
+        Http::json(true, $accion === 'suspender' ? 'Documento suspendido correctamente.' : 'Documento reactivado correctamente.');
 }

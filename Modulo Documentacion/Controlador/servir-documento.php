@@ -1,23 +1,20 @@
 <?php
 /*
- * Controlador que entrega los archivos PDF (ver o descargar).
- * 
- * Los PDF NO se sirven directamente desde /uploads (esa carpeta está
- * bloqueada por .htaccess). Todo acceso pasa por acá, donde se verifica:
- *   - que quien pide tenga una sesión activa (personal del hospital)
- *     O un token válido (paciente que escaneó el QR);
- *   - que el documento exista y esté activo (los suspendidos no se entregan,
- *     salvo al Administrador);
- *   - que el nombre de archivo sea el esperado (evita recorrer directorios).
+ * Entrega de PDF (ver o descargar). Los archivos nunca se sirven directamente desde /uploads.
  *
- * Parámetros GET: id (obligatorio), accion = ver | descargar, t = token (pacientes).
+ * Acceso:
+ *  - Token del QR (paciente): solo documentos ACTIVOS y NO confidenciales.
+ *  - Personal con sesión:
+ *      comunes        → documentos.documento.ver (o gestionar);
+ *      confidenciales → documentos.confidencial.ver (o .gestionar) — cada entrega queda AUDITADA;
+ *      suspendidos    → solo quien gestiona ese tipo de documento.
  */
+declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 
-/** Corta la ejecución con un mensaje de texto plano y el código HTTP indicado. */
-function denegar(int $codigoHttp, string $mensaje): void
+function denegar(int $codigoHttp, string $mensaje): never
 {
     http_response_code($codigoHttp);
     header('Content-Type: text/plain; charset=utf-8');
@@ -25,60 +22,61 @@ function denegar(int $codigoHttp, string $mensaje): void
     exit;
 }
 
-// 1. Validar parámetros
 $idDocumento = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if ($idDocumento === false || $idDocumento === null || $idDocumento < 1) {
     denegar(400, 'Solicitud inválida.');
 }
 $comoDescarga = (($_GET['accion'] ?? 'ver') === 'descargar');
+$documento = (new DocumentoModelo())->buscarPorId($idDocumento);
+if ($documento === false) {
+    denegar(404, 'Documento no disponible.');
+}
+$confidencial = (bool) $documento['confidencial'];
+$auditarConfidencial = false;
 
-// 2. Control de acceso: token del QR o sesión del personal
-$accesoPorToken = AccesoPublico::tokenValido($_GET['t'] ?? null);
-$esAdministrador = false;
-
-if (!$accesoPorToken) {
+if (AccesoPublico::tokenValido(is_string($_GET['t'] ?? null) ? $_GET['t'] : null)) {
+    if ($confidencial || !$documento['activo']) {
+        denegar(404, 'Documento no disponible.');
+    }
+} else {
     require_once __DIR__ . '/../../Servicios Comunes/Autenticacion/AuthController.php';
     $auth = new AuthController();
-
     if (!$auth->sesionActiva()) {
         denegar(403, 'Acceso no autorizado.');
     }
-    $esAdministrador = $auth->tieneRol('Administrador');
-    session_write_close(); // libera el bloqueo de sesión mientras se envía el archivo
+    $gestiona = Autorizacion::puede($confidencial ? 'documentos.confidencial.gestionar' : 'documentos.documento.gestionar');
+    $ve = $gestiona || Autorizacion::puede($confidencial ? 'documentos.confidencial.ver' : 'documentos.documento.ver');
+    if (!$ve || (!$documento['activo'] && !$gestiona)) {
+        Auditoria::registrarSeguro('documento.acceso_denegado', 'documento', $idDocumento, $confidencial ? 'Documento confidencial' : 'Documento común');
+        denegar($ve ? 404 : 403, $ve ? 'Documento no disponible.' : 'No tiene permiso para ver este documento.');
+    }
+    $auditarConfidencial = $confidencial;
+    session_write_close();
 }
 
-// 3. Buscar el documento (consulta preparada dentro del modelo)
-$documento = (new DocumentoModelo())->buscarPorId($idDocumento);
-if (!$documento || (!$documento['activo'] && !$esAdministrador)) {
-    denegar(404, 'Documento no disponible.');
-}
-
-// 4. Resolver la ruta física de forma segura
 $nombreArchivo = basename((string) $documento['archivo_url']);
 if (!preg_match('/^doc_[a-f0-9]+\.pdf$/', $nombreArchivo)) {
     denegar(404, 'Documento no disponible.');
 }
-
-$carpetaPermitida = realpath(__DIR__ . '/../uploads/documentos');
-$rutaArchivo = $carpetaPermitida ? realpath($carpetaPermitida . DIRECTORY_SEPARATOR . $nombreArchivo) : false;
-
-if ($rutaArchivo === false
-    || strpos($rutaArchivo, $carpetaPermitida . DIRECTORY_SEPARATOR) !== 0
-    || !is_file($rutaArchivo)) {
+$carpeta = realpath(__DIR__ . '/../uploads/documentos');
+$ruta = $carpeta ? realpath($carpeta . DIRECTORY_SEPARATOR . $nombreArchivo) : false;
+if ($ruta === false || strpos($ruta, $carpeta . DIRECTORY_SEPARATOR) !== 0 || !is_file($ruta)) {
     denegar(404, 'Archivo no encontrado.');
 }
 
-// 5. Enviar el PDF
+if ($auditarConfidencial) {
+    Auditoria::registrar($comoDescarga ? 'documento.confidencial.descargar' : 'documento.confidencial.ver', 'documento', $idDocumento, null, null, $documento['titulo']);
+}
+
 $nombreVisible = preg_replace('/[^\p{L}\p{N} ._-]/u', '', (string) $documento['titulo']);
 $nombreVisible = trim($nombreVisible) !== '' ? trim($nombreVisible) : 'documento';
 $nombreAscii = preg_replace('/[^A-Za-z0-9 ._-]/', '_', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $nombreVisible) ?: 'documento');
 
 header('Content-Type: application/pdf');
-header('Content-Disposition: ' . ($comoDescarga ? 'attachment' : 'inline')
-    . '; filename="' . $nombreAscii . '.pdf"; filename*=UTF-8\'\'' . rawurlencode($nombreVisible . '.pdf'));
-header('Content-Length: ' . filesize($rutaArchivo));
+header('Content-Disposition: ' . ($comoDescarga ? 'attachment' : 'inline') . '; filename="' . $nombreAscii . '.pdf"; filename*=UTF-8\'\'' . rawurlencode($nombreVisible . '.pdf'));
+header('Content-Length: ' . filesize($ruta));
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
-header('Cache-Control: private, max-age=0, must-revalidate');
-readfile($rutaArchivo);
+header('Cache-Control: private, no-store');
+readfile($ruta);
 exit;

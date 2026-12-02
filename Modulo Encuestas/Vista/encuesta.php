@@ -49,7 +49,7 @@ if (!is_string($token) || !AccesoPublico::tokenValido($token)) {
 $textoId = is_string($_GET['id'] ?? null) ? trim($_GET['id']) : '';
 $idDocumento = preg_match('/^[1-9]\d{0,9}$/', $textoId) ? (int) $textoId : 0;
 $documento = $idDocumento > 0 ? (new DocumentoModelo())->buscarPorId($idDocumento) : false;
-if (!$documento || !$documento['activo']) {
+if (!$documento || !$documento['activo'] || $documento['confidencial'] || !$documento['encuesta_habilitada']) {
     paginaError(404, 'El documento que desea evaluar no está disponible.');
 }
 
