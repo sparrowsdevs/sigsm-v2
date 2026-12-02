@@ -549,6 +549,43 @@ $sol = idUsuario('10000002');
 [, $j] = api('10000001', $USU, ['accion' => 'otorgar', 'id_usuario' => $sol, 'id_rol' => (int) uno("SELECT id_rol FROM rol WHERE codigo = 'LECTOR_DOCUMENTOS'"), 'vigente_hasta' => '9999-12-31T10:00', 'motivo' => 'prueba de límites']);
 prueba('Roles: una vigencia en el año 9999 se rechaza en servidor', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'vigencia'), (string) ($j['mensaje'] ?? ''));
 
+// ======================================================================
+seccion('12. Funcionario (solicitante): búsqueda y consulta dentro de su alcance');
+login('10000002');
+$MS = '/Modulo%20Ambulancias/Vista/mis-solicitudes.php';
+$yoSol = idUsuario('10000002');
+$propia = (int) uno('SELECT id_solicitud FROM solicitud_traslado WHERE id_usuario_solicita = :u ORDER BY id_solicitud DESC LIMIT 1', [':u' => $yoSol]);
+$ajena = (int) uno('SELECT id_solicitud FROM solicitud_traslado WHERE id_usuario_solicita <> :u ORDER BY id_solicitud DESC LIMIT 1', [':u' => $yoSol]);
+$codigo = static fn (int $i): string => sprintf('SOL-%05d', $i);
+[$c, $html] = http('10000002', 'GET', $MS);
+prueba('Mis solicitudes muestra el buscador (texto, tipo y fechas)', $c === 200 && str_contains($html, 'name="texto"') && str_contains($html, 'name="tipo"') && str_contains($html, 'name="desde"'));
+[$c, $html] = http('10000002', 'GET', $MS . '?texto=' . $codigo($propia));
+prueba('Buscar por código encuentra una solicitud propia', $propia > 0 && $c === 200 && str_contains($html, $codigo($propia)) && str_contains($html, 'de 1 solicitud'));
+[$c, $html] = http('10000002', 'GET', $MS . '?texto=' . $codigo($ajena));
+prueba('Buscar el código de una solicitud ajena no la muestra', $ajena > 0 && $c === 200 && !str_contains($html, $codigo($ajena) . '<') && str_contains($html, 'Ninguna de sus solicitudes coincide'));
+$propias = (int) uno('SELECT COUNT(*) FROM solicitud_traslado WHERE id_usuario_solicita = :u', [':u' => $yoSol]);
+[$c, $html] = http('10000002', 'GET', $MS . '?texto=%25');
+prueba('Un comodín (%) no amplía el alcance', $c === 200 && str_contains($html, "de $propias solicitud"));
+[$c, $html] = http('10000002', 'GET', $MS . '?desde=2026-02-31&hasta=0001-01-01');
+prueba('Fechas imposibles o fuera de límites se descartan', $c === 200 && str_contains($html, 'name="desde" value=""') && str_contains($html, 'name="hasta" value=""'));
+[$c, $html] = http('10000002', 'GET', $MS . '?desde=2026-12-31&hasta=2025-01-01');
+prueba('Un rango invertido se ordena', $c === 200 && str_contains($html, 'name="desde" value="2025-01-01"') && str_contains($html, 'name="hasta" value="2026-12-31"'));
+// (Las estadísticas no se incluyen: la semilla le delega temporalmente «Analista de encuestas» a este usuario.)
+$ok = true;
+$abiertas = [];
+foreach (['/Modulo%20Ambulancias/Vista/bandeja-aprobacion.php', '/Modulo%20Ambulancias/Vista/planificacion.php', '/Modulo%20Ambulancias/Vista/historial-traslados.php',
+          '/Modulo%20Flota/Vista/flota.php', '/Modulo%20Administracion/Vista/usuarios.php', '/Modulo%20Administracion/Vista/auditoria.php',
+          '/Modulo%20Documentacion/Vista/documentacion-confidencial.php', '/Modulo%20Documentacion/Vista/cargar-documento.php'] as $r) {
+    [$c] = http('10000002', 'GET', $r);
+    if (!in_array($c, [302, 403], true)) {
+        $ok = false;
+        $abiertas[] = basename($r) . "=$c";
+    }
+}
+prueba('El funcionario no abre pantallas de gestión, administración ni confidenciales', $ok, implode(', ', $abiertas));
+[$c, $html] = http('10000002', 'GET', '/Modulo%20Documentacion/Vista/panel-documentacion.php');
+prueba('El funcionario consulta y busca en la documentación común', $c === 200 && str_contains($html, 'buscadorDocumentos'));
+
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
     echo "  - $f\n";
