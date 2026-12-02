@@ -106,7 +106,7 @@ $previas = (int) uno("SELECT COUNT(*) FROM solicitud_traslado WHERE detalle_carg
 $dia = (new DateTimeImmutable('+' . (3 + intdiv($previas, 6)) . ' days'))->setTime(12 + 2 * ($previas % 6), 0); // franja nueva en cada corrida
 [, $j] = api('solicitante', '/Modulo%20Ambulancias/Controlador/procesar-solicitud.php', [
     'accion' => 'crear', 'id_tipo_traslado' => uno("SELECT id_tipo_traslado FROM tipo_traslado WHERE codigo = 'MEDICAMENTOS'"),
-    'detalle_carga' => 'Insumos de farmacia (verificación de despliegue, ficticio)', 'id_prioridad' => uno("SELECT id_prioridad FROM prioridad WHERE codigo = 'NORMAL'"),
+    'detalle_carga' => 'Insumos de farmacia (verificación de despliegue)', 'id_prioridad' => uno("SELECT id_prioridad FROM prioridad WHERE codigo = 'NORMAL'"),
     'origen_modo' => 'institucional', 'id_origen' => $inst('Hospital Pasteur'), 'destino_modo' => 'institucional', 'id_destino' => $inst('Hospital de Clínicas - Piso 8'),
     'fecha_hora' => $dia->format('Y-m-d\TH:i'),
 ]);
