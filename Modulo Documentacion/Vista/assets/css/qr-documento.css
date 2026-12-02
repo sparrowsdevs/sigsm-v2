@@ -1,0 +1,21 @@
+/* 2.0.7 — «Mostrar QR» por documento */
+.btn-qr-doc { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 10px; padding: 10px; border: 1px dashed var(--clinical-blue, #1e6fb7); border-radius: 4px; background: #fff; color: var(--clinical-blue, #1e6fb7); font-weight: 700; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; cursor: pointer; }
+.btn-qr-doc:hover { background: #e8f0fe; }
+.qrdoc-fondo { position: fixed; inset: 0; z-index: 2000; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.qrdoc-fondo[hidden] { display: none; }
+.qrdoc-caja { background: #fff; border-radius: 12px; width: min(440px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 18px 20px; box-shadow: 0 16px 40px rgba(0, 0, 0, .25); text-align: center; }
+.qrdoc-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qrdoc-cabecera h2 { font-size: 18px; margin: 0; text-align: left; }
+.qrdoc-cerrar { border: 0; background: transparent; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
+.qrdoc-cerrar:hover { background: #eef1f5; }
+.qrdoc-documento { font-weight: 700; color: #002d5b; margin: 8px 0 10px; overflow-wrap: anywhere; }
+.qrdoc-lienzo { width: min(280px, 72vw); margin: 0 auto; }
+.qrdoc-lienzo svg { width: 100%; height: auto; display: block; }
+.qrdoc-instruccion { font-size: 14px; color: #44474e; margin: 12px 0; }
+.qrdoc-aviso { font-size: 12px; color: #8a5300; background: #fff4d6; border-radius: 6px; padding: 8px; }
+.qrdoc-acciones { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+.qrdoc-boton { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border: 1px solid #c4c6cf; border-radius: 6px; background: #fff; color: #002d5b; font-weight: 600; font-size: 14px; text-decoration: none; cursor: pointer; }
+.qrdoc-boton .material-symbols-outlined { font-size: 18px; }
+.qrdoc-principal { background: #002d5b; color: #fff; border-color: #002d5b; }
+@media (max-width: 480px) { .qrdoc-acciones { flex-direction: column; } .qrdoc-boton { justify-content: center; } }
+@media print { body * { visibility: hidden; } .qrdoc-caja, .qrdoc-caja * { visibility: visible; } .qrdoc-acciones, .qrdoc-cerrar { display: none; } }

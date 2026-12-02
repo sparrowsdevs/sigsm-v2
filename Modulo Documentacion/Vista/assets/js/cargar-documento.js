@@ -57,6 +57,8 @@ formCreacionDocumento.addEventListener('submit', async (evento) => {
         const resultado = await respuesta.json();
 
         if (resultado.exito) {
+            // 2.0.7: al recargar se abre el QR recién generado (solo documentos no confidenciales)
+            if (resultado.url_qr) { sessionStorage.setItem('sigsm-qr-nuevo', resultado.url_qr); }
             window.location.reload();
             return;
         }
