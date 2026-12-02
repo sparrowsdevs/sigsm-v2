@@ -1,0 +1,54 @@
+# S.I.G.S.M. V2 — ENTORNO LOCAL DE DESARROLLO Y PRUEBAS (aislado)
+# - Proyecto Docker independiente ("sigsm-v2"): no toca los contenedores sigsm-app-1 / sigsm-db-1.
+# - MySQL 8.4 (misma rama que producción).
+# - El código se monta desde el repositorio (bind mount) para desarrollo.
+# - La base es de PRUEBA: contiene únicamente datos ficticios.
+name: sigsm-v2
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Falta DB_ROOT_PASSWORD en entorno-v2/.env}
+      MYSQL_DATABASE: database_clinicas
+      TZ: America/Montevideo
+    volumes:
+      - db_v2:/var/lib/mysql
+      # Esquema y datos iniciales de la V1 (línea base). Las migraciones V2 se aplican después.
+      - ../database/query/sigsm-docker.sql:/docker-entrypoint-initdb.d/01-base-v1.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+
+  app:
+    build: ..
+    image: sigsm-app:2.0-dev
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8090}:80"
+    environment:
+      SIGSM_ENTORNO: ${SIGSM_ENTORNO_LOCAL:-prueba}
+      SIGSM_DB_HOST: db
+      SIGSM_DB_PORT: "3306"
+      SIGSM_DB_NAME: database_clinicas
+      SIGSM_DB_USER: sigsm_app
+      SIGSM_DB_PASS: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD}
+      SIGSM_MIGRA_USER: sigsm_migra
+      SIGSM_MIGRA_PASS: ${DB_MIGRA_PASSWORD:?Falta DB_MIGRA_PASSWORD}
+      SIGSM_TOKEN: ${SIGSM_TOKEN:?Falta SIGSM_TOKEN}
+      SIGSM_URL_BASE: http://127.0.0.1:${APP_PORT:-8090}
+    volumes:
+      - ..:/var/www/html
+      - documentos_v2:/var/www/html/Modulo Documentacion/uploads/documentos
+
+volumes:
+  db_v2:
+  documentos_v2:
