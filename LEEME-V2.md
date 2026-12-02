@@ -68,7 +68,7 @@ Incluye permisos y alcances por rol, el circuito completo de traslados, carrera 
 asignaciones, documentación confidencial, encuestas, paginación en servidor, límites
 de fechas, controles de la plataforma (rutas internas, cabeceras, cookie, auditoría) y,
 desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadísticas y los textos neutros
-(211 pruebas desde 2.0.7).
+(212 pruebas desde 2.0.7).
 
 ## Filtros en tiempo real y detalle en ventana (2.0.5)
 

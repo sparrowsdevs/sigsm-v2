@@ -726,6 +726,7 @@ $contarPdf = static fn(): int => count(glob($carpetaUp . '/doc_*.pdf') ?: []);
 $pdfA = tempnam(sys_get_temp_dir(), 'pdf'); file_put_contents($pdfA, "%PDF-1.4\n% documento A 2.0.7\n%%EOF");
 $pdfB = tempnam(sys_get_temp_dir(), 'pdf'); file_put_contents($pdfB, "%PDF-1.4\n% documento B 2.0.7, otro contenido\n%%EOF");
 $antes = $contarPdf();
+prueba('Las pruebas ven la carpeta de PDF de la aplicación (necesario para verificar archivos)', $antes > 0, 'montar el volumen de uploads en el contenedor de pruebas');
 [, $jA] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Preparación QR A', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfA, 'application/pdf', 'a.pdf')]);
 [, $jB] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Preparación QR B', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfB, 'application/pdf', 'b.pdf')]);
 $idA = (int) ($jA['id_documento'] ?? 0); $idB = (int) ($jB['id_documento'] ?? 0);
@@ -796,7 +797,7 @@ try {
 $antes = $contarPdf(); $filas = (int) uno('SELECT COUNT(*) FROM documento');
 [$c, $jF] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Falla forzada QR', 'id_categoria' => 1, 'archivo' => new CURLFile($pdfA, 'application/pdf', 'f.pdf')]);
 if ($disparador) { $migra->exec('ALTER TABLE documento DROP CHECK chk_prueba_falla_qr'); }
-prueba('Si falla el registro: se revierte, no queda QR ni fila ni archivo huérfano', $disparador && ($jF['exito'] ?? true) === false && $contarPdf() === $antes
+prueba('Si falla el registro: se revierte, no queda QR ni fila ni archivo huérfano', $disparador && $antes > 0 && ($jF['exito'] ?? true) === false && $contarPdf() === $antes
     && (int) uno('SELECT COUNT(*) FROM documento') === $filas && (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion = 'documento.crear' AND despues LIKE '%Falla forzada QR%'") === 0);
 $antes = $contarPdf();
 [, $jN] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Sin PDF', 'id_categoria' => 1]);

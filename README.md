@@ -196,7 +196,7 @@ sh entorno-v2/recrear-base-prueba.sh
 docker compose -f entorno-v2/docker-compose.yml exec -T app php pruebas/pruebas-integracion.php
 ```
 
-Las pruebas de integración (211 en 2.0.7) cubren permisos y alcances por rol, el circuito de traslados, concurrencia en asignaciones, documentación confidencial, QR por documento, encuestas, paginación, fechas y controles de la plataforma. Modifican datos: al terminar conviene recrear la base de prueba.
+Las pruebas de integración (212 en 2.0.7) cubren permisos y alcances por rol, el circuito de traslados, concurrencia en asignaciones, documentación confidencial, QR por documento, encuestas, paginación, fechas y controles de la plataforma. Modifican datos: al terminar conviene recrear la base de prueba.
 
 **Publicación.** La imagen se construye con el `Dockerfile` de la raíz. En un servidor, la aplicación escucha solo en una dirección local y un proxy inverso con HTTPS la publica; `SIGSM_URL_BASE` debe contener la dirección `https://` definitiva. Antes de actualizar una instancia con datos: respaldo de la base y de los PDF, `migrar.php estado`, `migrar.php aplicar` y verificación.
 
