@@ -608,7 +608,8 @@ prueba('Bandeja: «Ver detalle» abre en ventana (data-detalle-modal)', substr_c
 prueba('Historial: filtro en tiempo real (la exportación CSV se actualiza con los filtros)', $c === 200 && $conVivo($html, 'filtrosHistorial', 'resultadosHistorial') && str_contains($html, 'id="exportarHistorial"'));
 [$c, $html] = http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/mis-solicitudes.php');
 prueba('Mis solicitudes: filtro en tiempo real', $c === 200 && $conVivo($html, 'filtrosSolicitudes', 'resultadosSolicitudes'));
-prueba('Formulario de solicitud: botón «Enviar solicitud» también al final', substr_count(http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/form-traslado.php')[1], 'Enviar solicitud') === 2);
+$html = http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/form-traslado.php')[1];
+prueba('Formulario de solicitud: «Enviar solicitud» al final (sin tarjeta «Resumen» desde 2.0.6)', substr_count($html, 'Enviar solicitud') === 1 && str_contains($html, 'class="envio-final"') && !str_contains($html, 'summary-card'));
 [$c, $html] = http('10000012', 'GET', '/Modulo%20Encuestas/Vista/gestion-encuestas.php');
 prueba('Comentarios: filtro en tiempo real y paginación dentro de la lista', $c === 200 && $conVivo($html, 'filtrosComentarios', 'listaComentarios') && (bool) preg_match('/id="listaComentarios".*paginacion-servidor/s', $html));
 [$c, $html] = http('10000011', 'GET', '/Modulo%20Encuestas/Vista/resultados-encuestas.php?tipo=anio&anio=' . date('Y'));
@@ -631,6 +632,90 @@ prueba('Textos neutros: la simulación detecta textos «de ejemplo» y no modifi
 $r1 = neutralizarTextos($pdo, true);
 $r2 = neutralizarTextos($pdo, true);
 prueba('Textos neutros: aplicados, idempotentes y sin tocar la auditoría', $r1['cambios'] !== [] && $r2['cambios'] === [] && (int) uno("SELECT COUNT(*) FROM documento WHERE descripcion LIKE '%de ejemplo%'") === 0 && (int) uno('SELECT COUNT(*) FROM auditoria') === $antesAud && !array_key_exists('auditoria.motivo', $r1['cambios']));
+
+// ======================================================================
+seccion('14. Versión 2.0.6: matriz de permisos, nueva solicitud, calendario, edición previa a la aprobación y filtros');
+foreach (['10000001', '10000002', '10000003', '10000004', '10000005', '10000010'] as $c) {
+    login($c);
+}
+[$c, $html] = http('10000001', 'GET', '/Modulo%20Administracion/Vista/roles.php');
+$grupos = (int) uno('SELECT COUNT(DISTINCT id_modulo) FROM permiso');
+prueba('Roles: matriz con encabezado y primera columna fijos (celda de módulo propia)', $c === 200 && str_contains($html, 'matriz-contenedor') && str_contains($html, '<th class="celda-fija" scope="col">Permiso</th>')
+    && substr_count($html, 'scope="rowgroup"') === $grupos && substr_count($html, 'scope="row"') === (int) uno('SELECT COUNT(*) FROM permiso'));
+[$c, $html] = http('10000002', 'GET', '/Modulo%20Ambulancias/Vista/form-traslado.php');
+prueba('Nueva solicitud: sin «Resumen», en una columna centrada y con solicitante y área visibles', $c === 200 && str_contains($html, 'contenedor-solicitud') && !str_contains($html, 'col-side') && str_contains($html, 'datos-solicitante'));
+prueba('Calendario en español cargado en las pantallas con fechas', str_contains(http('10000003', 'GET', '/Modulo%20Ambulancias/Vista/historial-traslados.php')[1], 'calendario.js?v=2.0.6') && str_contains($html, 'calendario.js?v=2.0.6'));
+[, $html] = http('10000005', 'GET', '/Modulo%20Flota/Vista/flota.php');
+prueba('Flota: «Agenda del día» filtra en tiempo real', (bool) preg_match('/id="filtrosAgenda" data-filtro-vivo="agendaDia"/', $html) && str_contains($html, 'id="agendaDia"'));
+[, $html] = http('10000010', 'GET', '/Modulo%20Documentacion/Vista/cargar-documento.php');
+$filasDoc = substr_count($html, '<tr data-busqueda=');
+prueba('Carga de documentos: el buscador indexa cada fila del listado', $filasDoc > 0 && $filasDoc === substr_count($html, 'data-doc='), "filas=$filasDoc botones=" . substr_count($html, 'data-doc='));
+
+// --- Modificación previa a la aprobación
+$nueva = static function (string $perfil) use ($base, $tipo, $SOL): int {
+    [, $j] = api($perfil, $SOL, ['fecha_hora' => (new DateTimeImmutable('+6 days'))->setTime(10, 0)->format('Y-m-d\TH:i')] + $base + ['id_tipo_traslado' => $tipo('MEDICAMENTOS'), 'detalle_carga' => 'Insumos para prueba de edición']);
+    return (int) ($j['id_solicitud'] ?? 0);
+};
+$sx = $nueva('10000002');
+prueba('Edición: hay una solicitud pendiente nueva para probar', $sx > 0);
+$prioAlta = (int) uno("SELECT id_prioridad FROM prioridad WHERE codigo = 'ALTA'");
+$fhNueva = (new DateTimeImmutable('+8 days'))->setTime(14, 30)->format('Y-m-d\TH:i');
+$mod = ['accion' => 'modificar', 'id_solicitud' => $sx, 'id_prioridad' => $prioAlta, 'fecha_hora' => $fhNueva, 'detalle_carga' => 'Insumos para prueba de edición (corregido)',
+        'observaciones' => 'Llevar en conservadora', 'origen_modo' => 'actual', 'destino_modo' => 'actual', 'motivo' => 'Se coordinó otro horario con el servicio'];
+[$c] = api('10000002', $SOL, $mod);
+prueba('Edición: el solicitante (sin permiso de aprobar) recibe 403 por petición directa', $c === 403);
+[$c] = api('10000004', $SOL, $mod);
+prueba('Edición: la gestora de otra área no la alcanza (404)', $c === 404);
+[, $j] = api('10000003', $SOL, ['motivo' => ''] + $mod);
+prueba('Edición: el motivo es obligatorio', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'motivo'));
+[, $j] = api('10000003', $SOL, ['fecha_hora' => (new DateTimeImmutable('-2 days'))->format('Y-m-d\TH:i')] + $mod);
+prueba('Edición: una fecha en el pasado se rechaza', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'pasado'));
+[, $j] = api('10000003', $SOL, ['fecha_hora' => '2026-02-31T10:00'] + $mod);
+prueba('Edición: una fecha imposible se rechaza', ($j['exito'] ?? true) === false);
+[, $j] = api('10000003', $SOL, ['id_prioridad' => 999999] + $mod);
+prueba('Edición: una prioridad inexistente se rechaza', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'prioridad'));
+[, $j] = api('10000003', $SOL, ['destino_modo' => 'institucional', 'id_destino' => $inst('Hospital de Clínicas - Piso 8')] + $mod);
+prueba('Edición: origen y destino iguales se rechazan', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'mismo lugar'));
+$antesSol = (int) uno('SELECT COUNT(*) FROM solicitud_traslado');
+$antesTr = (int) uno('SELECT COUNT(*) FROM traslado');
+$antesCi = uno('SELECT ci_paciente FROM solicitud_traslado WHERE id_solicitud = :s', [':s' => $sx]);
+[, $j] = api('10000003', $SOL, $mod + ['id_tipo_traslado' => $tipo('PACIENTE'), 'ci_paciente' => '12345678', 'id_usuario_solicita' => idUsuario('10000003')]);
+prueba('Edición: el gestor guarda los cambios', ($j['exito'] ?? false) === true, json_encode($j, JSON_UNESCAPED_UNICODE));
+$fila = $pdo->query("SELECT s.*, e.codigo AS est FROM solicitud_traslado s JOIN estado_solicitud e ON e.id_estado_solicitud = s.id_estado_solicitud WHERE id_solicitud = $sx")->fetch();
+prueba('Edición: se guardan prioridad, fecha, carga y observaciones', (int) $fila['id_prioridad'] === $prioAlta && substr($fila['fecha_hora_solicitada'], 0, 16) === str_replace('T', ' ', $fhNueva)
+    && $fila['detalle_carga'] === 'Insumos para prueba de edición (corregido)' && $fila['observaciones'] === 'Llevar en conservadora');
+prueba('Edición: campos protegidos intactos (tipo, paciente, solicitante) y sigue pendiente', (int) $fila['id_tipo_traslado'] === $tipo('MEDICAMENTOS') && $fila['ci_paciente'] === $antesCi
+    && (int) $fila['id_usuario_solicita'] === idUsuario('10000002') && $fila['est'] === 'PENDIENTE');
+prueba('Edición: no duplica solicitudes ni genera traslados', (int) uno('SELECT COUNT(*) FROM solicitud_traslado') === $antesSol && (int) uno('SELECT COUNT(*) FROM traslado') === $antesTr);
+$aud = $pdo->query("SELECT * FROM auditoria WHERE accion = 'solicitud.modificar' AND id_entidad = '$sx' ORDER BY id_auditoria DESC LIMIT 1")->fetch();
+$antesA = json_decode((string) ($aud['antes'] ?? '{}'), true);
+$despuesA = json_decode((string) ($aud['despues'] ?? '{}'), true);
+prueba('Edición: auditoría con usuario, valores anteriores y nuevos y motivo', $aud && (int) $aud['id_usuario'] === idUsuario('10000003') && ($antesA['prioridad'] ?? '') === 'Normal'
+    && ($despuesA['prioridad'] ?? '') === 'Alta' && isset($antesA['fecha_hora'], $despuesA['fecha_hora']) && $aud['motivo'] === $mod['motivo'], json_encode([$antesA, $despuesA], JSON_UNESCAPED_UNICODE));
+prueba('Edición: queda en el registro de actividad', (int) uno("SELECT COUNT(*) FROM historial_estado WHERE id_solicitud = $sx AND observacion LIKE 'Datos modificados%'") === 1);
+[, $j] = api('10000003', $SOL, $mod);
+prueba('Edición: guardar sin cambios se informa y no registra nada', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'No hay cambios'));
+[, $j] = api('10000003', $SOL, ['origen_modo' => 'direccion', 'origen_calle' => 'Calle Tres', 'origen_numero' => '1234', 'origen_localidad' => 'Montevideo'] + $mod);
+prueba('Edición: cambiar el origen a una dirección particular', ($j['exito'] ?? false) === true && (int) uno("SELECT es_institucional FROM ubicacion u JOIN solicitud_traslado s ON s.id_origen = u.id_ubicacion WHERE s.id_solicitud = $sx") === 0);
+[, $html] = http('10000003', 'GET', "/Modulo%20Ambulancias/Vista/seguimiento.php?id=$sx");
+prueba('Detalle: el gestor ve «Modificar datos» y el registro «datos modificados»', str_contains($html, 'formEditarSolicitud') && str_contains($html, 'Solicitud: datos modificados'));
+[, $html] = http('10000002', 'GET', "/Modulo%20Ambulancias/Vista/seguimiento.php?id=$sx");
+prueba('Detalle: el solicitante NO ve el formulario de modificación', !str_contains($html, 'formEditarSolicitud'));
+$propia = $nueva('10000003');
+[, $j] = api('10000003', $SOL, ['id_solicitud' => $propia] + $mod);
+prueba('Edición: nadie modifica una solicitud propia', $propia > 0 && ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'creada por usted'));
+[, $html] = http('10000003', 'GET', "/Modulo%20Ambulancias/Vista/seguimiento.php?id=$propia");
+prueba('Detalle: sin formulario de modificación en una solicitud propia', !str_contains($html, 'formEditarSolicitud'));
+$pdo->prepare('UPDATE solicitud_traslado SET fecha_hora_solicitada = DATE_SUB(NOW(), INTERVAL 2 DAY) WHERE id_solicitud = :s')->execute([':s' => $sx]);
+[, $j] = api('10000003', $SOL, ['accion' => 'aprobar', 'id_solicitud' => $sx]);
+prueba('Aprobación: una solicitud con fecha vencida no se aprueba (datos inválidos)', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'ya pasó'));
+[, $j] = api('10000003', $SOL, ['fecha_hora' => (new DateTimeImmutable('+3 days'))->setTime(9, 0)->format('Y-m-d\TH:i'), 'origen_modo' => 'actual'] + $mod);
+[, $j2] = api('10000003', $SOL, ['accion' => 'aprobar', 'id_solicitud' => $sx]);
+prueba('Aprobación: corregida la fecha, se aprueba y genera un solo traslado', ($j['exito'] ?? false) && ($j2['exito'] ?? false) && (int) uno("SELECT COUNT(*) FROM traslado WHERE id_solicitud = $sx") === 1);
+[, $j] = api('10000003', $SOL, ['fecha_hora' => (new DateTimeImmutable('+4 days'))->setTime(9, 0)->format('Y-m-d\TH:i')] + $mod);
+prueba('Edición: una solicitud ya aprobada no se modifica', ($j['exito'] ?? true) === false && str_contains((string) ($j['mensaje'] ?? ''), 'ya fue resuelta'));
+[$c] = api('10000003', $SOL, $mod, 'token-falso');
+prueba('Edición: sin token CSRF válido se rechaza (403)', $c === 403);
 
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
