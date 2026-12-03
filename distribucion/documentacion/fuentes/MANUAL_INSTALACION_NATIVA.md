@@ -1,97 +1,84 @@
+<!-- tipo: MANUAL DE INSTALACIÓN | titulo_corto: Instalación nativa | alcance: Demo e Institucional (sin Docker) | destinatario: Personal técnico responsable de la instalación -->
 # Manual de instalación nativa (sin Docker)
 
-La modalidad nativa usa el servidor web, PHP y MySQL instalados en el propio equipo. A diferencia de Docker, **depende de los paquetes del sistema**:
+## 1. Cuándo usar esta modalidad
 
-- en Linux, el instalador los descarga de los repositorios de la distribución, **lo que requiere Internet**, salvo que ya estén instalados;
-- en Windows, PHP y MySQL se instalan aparte, antes de ejecutar el instalador.
+La instalación nativa usa el servidor web, PHP y MySQL del propio equipo. Es útil cuando no se puede usar Docker, pero tiene una diferencia importante respecto de la modalidad Docker: depende de los paquetes del sistema operativo. En Linux, el instalador los descarga de los repositorios de la distribución, por lo que necesita Internet si todavía no están instalados. En Windows, PHP y MySQL deben instalarse aparte antes de ejecutar el instalador.
 
-## 1. Linux
+Las dos instalaciones de la distribución se comportan igual que en Docker. La **Demo** se instala con sus datos ficticios. La **Institucional** queda vacía y se configura con el asistente descrito en el *Manual de primera configuración*.
 
-### 1.1 Compatibilidad
+## 2. Linux
+
+### 2.1 Distribuciones compatibles
 
 | Distribución | Estado |
 |---|---|
-| **Ubuntu 24.04 LTS** (PHP 8.3, MySQL 8.0, Apache 2.4) | **Probada**: Demo e Institucional instaladas en el mismo equipo, con pruebas funcionales, respaldo y restauración |
-| Ubuntu 22.04 (PHP 8.1) | Prevista, **no probada** |
-| Fedora, RHEL 9, Rocky, Alma (dnf; `httpd`, `mysql-server`) | Prevista, **no probada** |
-| Debian, openSUSE, Arch | **No soportadas**: solo ofrecen MariaDB, y S.I.G.S.M. requiere MySQL 8 (restricciones CHECK, columnas generadas, `RANDOM_BYTES`, intercalación `utf8mb4_0900`). Use Docker, o instale MySQL 8 desde el repositorio oficial de MySQL y ejecute con `SIGSM_MYSQL_EXISTENTE=1` |
+| Ubuntu 24.04 LTS (PHP 8.3, MySQL 8.0, Apache 2.4) | Probada: Demo e Institucional en el mismo equipo, con pruebas funcionales, respaldo y restauración |
+| Ubuntu 22.04 (PHP 8.1) | Prevista, no probada |
+| Fedora, RHEL 9, Rocky y Alma (`dnf`, `httpd`, `mysql-server`) | Prevista, no probada |
+| Debian, openSUSE y Arch | No compatibles: solo ofrecen MariaDB |
 
-### 1.2 Instalar
+S.I.G.S.M. necesita MySQL 8. Utiliza restricciones CHECK, columnas generadas, la función `RANDOM_BYTES` y la intercalación `utf8mb4_0900`, que MariaDB no soporta. En las distribuciones que solo traen MariaDB puede usarse la modalidad Docker, o bien instalar MySQL 8 desde el repositorio oficial de MySQL y ejecutar el instalador con `SIGSM_MYSQL_EXISTENTE=1`.
+
+### 2.2 Instalación
 
 ```
 cd 01_SIGSM_DEMO                         # o 02_SIGSM_INSTITUCIONAL
-sudo bash nativo/INSTALAR_NATIVO_LINUX.sh            # agregar --red para publicar en la red local
+sudo bash nativo/INSTALAR_NATIVO_LINUX.sh            # agregue --red para publicarlo en la red local
 ```
 
-**El instalador:**
+El instalador identifica la distribución y reutiliza PHP, MySQL y Apache si ya están instalados; si falta alguno, lo instala con el gestor de paquetes. Antes de seguir, comprueba que la versión de PHP sea 8.1 o superior, que estén las extensiones `pdo_mysql`, `mbstring`, `fileinfo` e `iconv`, y que el motor de base de datos sea MySQL y no MariaDB.
 
-1. Detecta la distribución (`/etc/os-release`).
-2. Si faltan PHP, MySQL o Apache, los instala con el gestor de paquetes. Si ya están, los usa.
-3. Comprueba:
-   - PHP 8.1 o superior;
-   - las extensiones `pdo_mysql`, `mbstring`, `fileinfo` e `iconv`;
-   - que la base sea MySQL y no MariaDB.
-4. Copia la aplicación a `/opt/sigsm-<tipo>`:
-   - el código es de root y de solo lectura;
-   - la carpeta de documentos pertenece a `www-data`, con permisos 750.
-5. Crea la base `sigsm_<tipo>` y los usuarios `sigsm_<tipo>_app` (solo DML, tabla por tabla) y `sigsm_<tipo>_migra`, con contraseñas aleatorias.
-6. Aplica las migraciones.
-7. Guarda la configuración en `/etc/sigsm-<tipo>.env` (permisos 600).
-8. Crea el sitio de Apache `sigsm-<tipo>` en el puerto 8181 (Demo) u 8182 (Institucional), con las mismas restricciones que la imagen Docker:
-   - carpetas internas y documentos inaccesibles por HTTP;
-   - cabeceras de seguridad.
-9. Solo en la Institucional, prepara la base limpia y deja `CODIGO_INSTALACION.txt` en la carpeta de la instalación.
+Después copia la aplicación a `/opt/sigsm-<tipo>`. El código queda propiedad de root y en solo lectura; la carpeta de documentos pertenece a `www-data`, con permisos 750. Crea la base `sigsm_<tipo>` con dos usuarios, `sigsm_<tipo>_app` y `sigsm_<tipo>_migra`. El usuario de la aplicación solo tiene los permisos que necesita, tabla por tabla, y las contraseñas de ambos son aleatorias. Luego aplica las migraciones y guarda la configuración en `/etc/sigsm-<tipo>.env`, con permisos 600.
 
-Demo e Institucional pueden convivir en el mismo MySQL: usan bases y usuarios distintos, sin permisos cruzados. Esto está verificado.
+Por último, crea el sitio de Apache `sigsm-<tipo>` en el puerto 8181 (Demo) u 8182 (Institucional), con las mismas restricciones que la imagen Docker: las carpetas internas y los documentos no son accesibles por HTTP, y se envían las cabeceras de seguridad. En la instalación institucional deja además la base preparada y el archivo `CODIGO_INSTALACION.txt` en la carpeta de la instalación.
 
-### 1.3 Uso diario
+La Demo y la Institucional pueden convivir en el mismo servidor MySQL: usan bases y usuarios distintos, sin permisos cruzados entre sí. Lo comprobamos en las pruebas.
 
-Los mismos scripts que en Docker detectan la modalidad nativa. Ejecútelos con `sudo`:
+### 2.3 Uso diario
 
-| Acción | Comando |
+Se usan los mismos scripts que en Docker: detectan solos que la instalación es nativa. Deben ejecutarse con `sudo`.
+
+| Tarea | Comando |
 |---|---|
 | Iniciar | `sudo bash INICIAR_LINUX.sh` |
 | Detener | `sudo bash DETENER_LINUX.sh` (deshabilita el sitio de Apache; MySQL sigue funcionando) |
-| Estado | `bash ESTADO_SISTEMA.sh` |
+| Consultar el estado | `bash ESTADO_SISTEMA.sh` |
 | Respaldar | `sudo bash RESPALDAR_LINUX.sh` |
 | Restaurar | `sudo bash RESTAURAR_LINUX.sh respaldos/AAAAMMDD-HHMMSS` |
 
-Los respaldos nativos usan el mismo formato que los de Docker y se pueden restaurar en cualquiera de las dos modalidades.
+Los respaldos tienen el mismo formato que los de Docker, de modo que un respaldo hecho en una modalidad puede restaurarse en la otra.
 
-## 2. Windows (sin Docker)
+## 3. Windows (sin Docker)
 
-> **Alcance y estado.** Es para **capacitación o evaluación en un solo equipo**. Usa el servidor web integrado de PHP en `127.0.0.1`, que no es adecuado para un uso institucional con varios usuarios. **No se probó en Windows.** Sí se probó su componente principal, el enrutador `nativo/router.php` con el servidor integrado de PHP, en Linux: pruebas funcionales completas y bloqueo de las carpetas internas.
+Esta variante está pensada para **capacitación o evaluación en un solo equipo**. Usa el servidor web integrado de PHP, que responde solo en `127.0.0.1` y no es adecuado para un uso institucional con varios usuarios. Para ese caso corresponde Docker Desktop o un servidor Linux.
 
-### 2.1 Requisitos (se instalan aparte)
+> El instalador de Windows no se ejecutó todavía en un equipo Windows. Sí probamos en Linux su componente principal, el enrutador `nativo/router.php` funcionando con el servidor integrado de PHP: las pruebas funcionales pasaron completas y las carpetas internas quedaron bloqueadas.
 
-1. **PHP 8.1 o superior para Windows** (x64, *Non Thread Safe*), descomprimido por ejemplo en `C:\php`. En `php.ini`, habilite:
+### 3.1 Requisitos
 
-   ```
-   extension=pdo_mysql
-   extension=mbstring
-   extension=fileinfo
-   extension=openssl
-   ```
+Antes de ejecutar el instalador hace falta:
 
-2. **MySQL Server 8.0.16 o superior para Windows** (*MySQL Installer*), en ejecución, con la contraseña de root a mano. MariaDB y XAMPP con MariaDB **no** sirven.
-3. Windows 10 1803 o superior, que incluye `tar` para extraer los documentos de la demo.
+- **PHP 8.1 o superior para Windows** (x64, *Non Thread Safe*), descomprimido por ejemplo en `C:\php`, con las extensiones habilitadas en `php.ini`:
 
-### 2.2 Instalar
+  ```
+  extension=pdo_mysql
+  extension=mbstring
+  extension=fileinfo
+  extension=openssl
+  ```
 
-Ejecute `nativo\INSTALAR_NATIVO_WINDOWS.bat` desde la carpeta de la instalación. Si no encuentra `php.exe` o `mysql.exe`, indíquelos:
+- **MySQL Server 8.0.16 o superior** (MySQL Installer), en funcionamiento y con la contraseña de root a mano. MariaDB, incluido el que trae XAMPP, no sirve.
+- **Windows 10 1803 o posterior**, que trae el comando `tar` necesario para extraer los documentos de la Demo.
+
+### 3.2 Instalación y uso
+
+Desde la carpeta de la instalación, ejecute `nativo\INSTALAR_NATIVO_WINDOWS.bat`. Si el instalador no encuentra `php.exe` o `mysql.exe`, indique sus rutas así:
 
 ```
 powershell -ExecutionPolicy Bypass -File herramientas\lanzar.ps1 -Accion instalar-nativo -Php C:\php\php.exe -Mysql "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
 ```
 
-El instalador:
+El instalador pide la contraseña de root de MySQL y no la guarda: solo la usa a través de un archivo temporal protegido, que se borra al terminar. Crea la base `sigsm_<tipo>` y sus usuarios, aplica las migraciones y los permisos, guarda la configuración en `nativo\sigsm.env` (legible solo por su usuario) e inicia el servidor en `http://127.0.0.1:8181` (Demo) u `:8182` (Institucional).
 
-- pide la contraseña de root de MySQL, que no se guarda: se usa a través de un archivo temporal protegido que se borra al terminar;
-- crea la base `sigsm_<tipo>` y sus usuarios, y aplica las migraciones y los permisos;
-- guarda la configuración en `nativo\sigsm.env`, legible solo por su usuario;
-- inicia el servidor en `http://127.0.0.1:8181` (Demo) o `:8182` (Institucional).
-
-### 2.3 Uso diario
-
-- **Iniciar y detener:** `INICIAR_WINDOWS.bat` y `DETENER_WINDOWS.bat`. Mientras el sistema esté en uso, deje abierta la ventana minimizada de PHP.
-- **Respaldos en esta modalidad:** use MySQL Workbench o `mysqldump` (ver `MANUAL_RESPALDOS_Y_RESTAURACION.pdf`).
+Para el uso diario, `INICIAR_WINDOWS.bat` y `DETENER_WINDOWS.bat` arrancan y detienen el servidor. Mientras el sistema esté en uso, la ventana minimizada de PHP debe quedar abierta. En esta modalidad los respaldos se hacen con MySQL Workbench o con `mysqldump`, como se explica en el *Manual de respaldos y restauración*.

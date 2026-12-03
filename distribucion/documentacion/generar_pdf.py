@@ -6,25 +6,47 @@ Sintaxis admitida: # ## ### títulos, párrafos, listas (- y 1.), tablas |a|b|, 
 **negrita**, *cursiva*, `código`, [texto](url), ![pie](imagen.jpg) (se incrusta), --- salto de página."""
 import base64, html, json, os, re, socket, struct, subprocess, sys, tempfile, shutil, datetime, time, urllib.request
 
+AZUL = '#205CEE'; AZUL_OSC = '#1A3D8F'; GRIS = '#555B66'
 CSS = """
-@page { size: A4; margin: 18mm 16mm 18mm 16mm; }
-body { font-family: 'Open Sans', 'DejaVu Sans', Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1a1c1e; }
-h1 { font-family: 'Montserrat', Arial, sans-serif; color: #002d5b; font-size: 22pt; margin: 0 0 4mm; }
-h2 { font-family: 'Montserrat', Arial, sans-serif; color: #002d5b; font-size: 14.5pt; margin: 7mm 0 2mm; border-bottom: 1.5px solid #c9d6e6; padding-bottom: 1mm; break-after: avoid; }
-h3 { font-size: 11.5pt; color: #1e3a5f; margin: 5mm 0 1.5mm; break-after: avoid; }
-p { margin: 0 0 2.4mm; } ul, ol { margin: 0 0 2.6mm 5mm; padding-left: 4mm; } li { margin-bottom: 1mm; }
-table { border-collapse: collapse; width: 100%; margin: 1mm 0 3.5mm; font-size: 9.2pt; break-inside: auto; }
-th, td { border: 1px solid #c4c6cf; padding: 1.6mm 2mm; vertical-align: top; text-align: left; }
-th { background: #e8eef6; color: #002d5b; } tr { break-inside: avoid; }
-code { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 8.8pt; background: #eef1f5; padding: 0 1mm; border-radius: 2px; }
-pre { background: #f3f5f8; border: 1px solid #dde2e8; border-radius: 4px; padding: 2.5mm 3mm; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+@page { size: A4; margin: 24mm 17mm 18mm 17mm; }
+body { font-family: Arial, 'Liberation Sans', Helvetica, sans-serif; font-size: 10.2pt; line-height: 1.5; color: #1f2329; }
+h1 { display: none; }
+h2 { color: #205CEE; font-size: 14pt; text-align: center; margin: 8mm 0 3.5mm; break-after: avoid; }
+h3 { color: #1A3D8F; font-size: 11pt; margin: 5mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2.6mm; text-align: justify; }
+body > p { text-indent: 1.1em; }
+ul, ol { margin: 0 0 3mm 4mm; padding-left: 5mm; } li { margin-bottom: 1.1mm; text-align: left; }
+table { border-collapse: collapse; width: 100%; margin: 2mm 0 4mm; font-size: 8.9pt; }
+th, td { border: 1px solid #C9D3E6; padding: 1.7mm 2.2mm; vertical-align: top; text-align: left; }
+th { background: #205CEE; color: #fff; font-weight: bold; }
+td:first-child { color: #205CEE; font-weight: bold; }
+tr { break-inside: avoid; }
+table.ancha { table-layout: fixed; font-size: 7.4pt; } table.ancha th, table.ancha td { padding: 1.2mm 1.3mm; overflow-wrap: anywhere; hyphens: auto; }
+code { font-family: 'DejaVu Sans Mono', Consolas, monospace; font-size: 8.5pt; background: #EEF2FA; padding: 0 1mm; border-radius: 2px; }
+td:first-child code { color: #1A3D8F; }
+pre { background: #F4F6FA; border: 1px solid #DDE3EE; border-radius: 3px; padding: 2.6mm 3mm; white-space: pre-wrap; word-break: break-word; break-inside: avoid; margin: 1mm 0 3.5mm; }
 pre code { background: none; padding: 0; }
-blockquote { margin: 2mm 0 3mm; padding: 2mm 3mm; background: #fff4d6; border-left: 3px solid #d9a400; border-radius: 3px; }
-blockquote p:last-child { margin: 0; }
-figure { margin: 2mm 0 4mm; text-align: center; break-inside: avoid; } figure img { max-width: 100%; max-height: 105mm; border: 1px solid #dde2e8; } figcaption { font-size: 8.8pt; color: #44474e; }
-.portada { border-bottom: 3px solid #002d5b; margin-bottom: 6mm; padding-bottom: 3mm; } .portada p { color: #44474e; margin: 0; }
+blockquote { margin: 2mm 0 4mm; padding: 2.4mm 3.2mm; background: #F2F6FE; border-left: 4px solid #205CEE; break-inside: avoid; }
+blockquote p { margin: 0; text-indent: 0; }
+figure { margin: 3mm 0 5mm; break-inside: avoid; }
+figure .rotulo { font-size: 9pt; margin-bottom: 1.5mm; } figure .rotulo b { display: block; }
+figure img { display: block; margin: 0 auto; max-width: 100%; max-height: 110mm; width: auto; height: auto; border: 1px solid #DDE3EE; }
 .salto { break-after: page; }
-a { color: #1e5aa0; text-decoration: none; }
+a { color: #205CEE; text-decoration: none; }
+/* Portada */
+.portada { height: 250mm; position: relative; }
+.banda { background: #205CEE; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 6mm 7mm; }
+.banda .tipo { font-size: 16pt; font-weight: bold; letter-spacing: .3px; line-height: 1.25; }
+.banda .doc { font-size: 8.5pt; margin-top: 2mm; }
+.banda img { width: 202px; height: 60px; } /* 1010×300 px: proporción exacta, en píxeles enteros para evitar redondeos */
+.marca { text-align: center; color: #205CEE; font-size: 38pt; font-weight: bold; margin: 30mm 0 2mm; }
+.nombre { text-align: center; font-weight: bold; font-size: 12.5pt; margin: 0 0 3mm; }
+.titulo { text-align: center; font-style: italic; color: #555B66; font-size: 11pt; padding-bottom: 4mm; border-bottom: 1.5px solid #205CEE; margin: 0 0 9mm; }
+.ident th { text-align: center; font-size: 8.5pt; letter-spacing: .5px; }
+.ident td { font-size: 9pt; } .ident td:first-child { width: 32%; }
+.pie-portada { position: absolute; bottom: 0; left: 0; right: 0; }
+.pie-portada .franja { background: #205CEE; color: #fff; text-align: center; font-weight: bold; font-size: 8.5pt; padding: 2mm; }
+.pie-portada p { text-align: center; font-style: italic; color: #555B66; font-size: 8.3pt; margin-top: 2mm; }
 """
 
 # Cliente mínimo del protocolo DevTools (sin dependencias)
@@ -113,7 +135,11 @@ def inline(t, base):
     t = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', t)
     return t
 
+FIG = [0]
+
 def convertir(md, base):
+    FIG[0] = 0
+    md = re.sub(r'^\s*<!--.*?-->\s*', '', md, flags=re.S)
     lineas = md.split('\n'); out = []; i = 0
     def parrafo(buf):
         if buf: out.append('<p>' + inline(' '.join(buf), base) + '</p>')
@@ -134,12 +160,14 @@ def convertir(md, base):
             parrafo(buf); buf = []; ruta = os.path.join(base, m.group(2))
             tipo = 'png' if ruta.endswith('.png') else 'jpeg'
             datos = base64.b64encode(open(ruta, 'rb').read()).decode()
-            out.append(f'<figure><img src="data:image/{tipo};base64,{datos}"><figcaption>{inline(m.group(1), base)}</figcaption></figure>'); i += 1; continue
+            FIG[0] += 1
+            out.append(f'<figure><div class="rotulo"><b>Figura {FIG[0]}</b><i>{inline(m.group(1), base)}</i></div><img src="data:image/{tipo};base64,{datos}"></figure>'); i += 1; continue
         if l.startswith('|'):
             parrafo(buf); buf = []; filas = []
             while i < len(lineas) and lineas[i].startswith('|'): filas.append(lineas[i]); i += 1
             celdas = lambda f: [c.strip() for c in f.strip().strip('|').split('|')]
-            t = ['<table><thead><tr>' + ''.join('<th>' + inline(c, base) + '</th>' for c in celdas(filas[0])) + '</tr></thead><tbody>']
+            ancha = len(celdas(filas[0])) >= 7
+            t = ['<table class="ancha"><thead><tr>' if ancha else '<table><thead><tr>' + ''.join('<th>' + inline(c, base) + '</th>' for c in celdas(filas[0])) + '</tr></thead><tbody>']
             for f in filas[2:]: t.append('<tr>' + ''.join('<td>' + inline(c, base) + '</td>' for c in celdas(f)) + '</tr>')
             out.append(''.join(t) + '</tbody></table>'); continue
         if l.startswith('> '):
@@ -169,16 +197,43 @@ def convertir(md, base):
     parrafo(buf)
     return '\n'.join(out)
 
+def metadatos(md):
+    """Primera línea: <!-- tipo: … | titulo_corto: … | alcance: … | destinatario: … -->"""
+    m = re.match(r'<!--(.*?)-->', md.strip(), re.S)
+    datos = {}
+    if m:
+        for par in m.group(1).split('|'):
+            if ':' in par:
+                k, v = par.split(':', 1); datos[k.strip()] = v.strip()
+    return datos
+
+def logo(nombre, fuentes):
+    return 'data:image/png;base64,' + base64.b64encode(open(os.path.join(fuentes, 'identidad', nombre), 'rb').read()).decode()
+
+def portada(titulo, meta, fuentes):
+    filas = [('Desarrollado por', 'Sparrows Devs'),
+             ('Destinatario', meta.get('destinatario', 'Autoridades y personal técnico autorizado del Hospital de Clínicas')),
+             ('Versión', 'S.I.G.S.M. 2.0.8 — distribución portátil'),
+             ('Instalación', meta.get('alcance', 'Demo e Institucional')),
+             ('Fecha', '3 de diciembre de 2026')]
+    ident = ''.join(f'<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>' for k, v in filas)
+    return f"""<div class="portada">
+<div class="banda"><div><div class="tipo">{html.escape(meta.get('tipo', 'DOCUMENTO'))}<br>S.I.G.S.M. 2.0.8</div><div class="doc">Documentación institucional</div></div>
+<img src="{logo('sparrows-devs-blanco.png', fuentes)}" alt="Sparrows Devs"></div>
+<div class="marca">S.I.G.S.M.</div>
+<p class="nombre">Sistema Informático de Gestión de Servicios Médicos</p>
+<p class="titulo">{html.escape(titulo)}</p>
+<table class="ident"><thead><tr><th colspan="2">IDENTIFICACIÓN</th></tr></thead><tbody>{ident}</tbody></table>
+<div class="pie-portada"><div class="franja">Hospital de Clínicas · Uso institucional · Distribución portátil S.I.G.S.M. 2.0.8</div>
+<p>Este documento no contiene contraseñas ni datos de pacientes.</p></div></div>"""
+
 def main():
     fuentes, salida = sys.argv[1], sys.argv[2]
     nav = sys.argv[3] if len(sys.argv) > 3 else next((n for n in ('chromium', 'google-chrome', 'brave-browser', '/opt/brave.com/brave/brave') if shutil.which(n) or os.path.exists(n)), None)
+    solo = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
     if not nav: sys.exit('No se encontró Chromium/Chrome/Brave para imprimir a PDF.')
+    if not shutil.which('pdfunite'): sys.exit('Falta pdfunite (poppler-utils) para unir portada y cuerpo.')
     os.makedirs(salida, exist_ok=True)
-    fuentes_css = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'fuentes')
-    caras = ''
-    for fam, arch in (('Open Sans', 'OpenSans-latin.woff2'), ('Montserrat', 'Montserrat-latin.woff2')):
-        p = os.path.join(fuentes_css, arch)
-        if os.path.exists(p): caras += "@font-face{font-family:'%s';src:url(data:font/woff2;base64,%s) format('woff2');font-weight:100 900;}" % (fam, base64.b64encode(open(p, 'rb').read()).decode())
     perfil = tempfile.mkdtemp()
     puerto = 9400 + os.getpid() % 500
     nav_proc = subprocess.Popen([nav, '--headless=new', '--disable-gpu', f'--remote-debugging-port={puerto}', f'--user-data-dir={perfil}/p',
@@ -189,20 +244,32 @@ def main():
                 urllib.request.urlopen(f'http://127.0.0.1:{puerto}/json/version', timeout=1); break
             except Exception: time.sleep(0.5)
         c = CDP(puerto); c.cmd('Page.enable')
+        def imprimir(doc, destino, con_marco, corto):
+            tmp = os.path.join(perfil, 'pagina.html'); open(tmp, 'w', encoding='utf-8').write(doc)
+            c.ir('file://' + tmp, 0.3)
+            enc = (f'<div style="width:100%;margin:0 17mm;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #C9D3E6;padding-bottom:1.5mm;font-family:Arial;font-size:7.5pt;color:#555B66">'
+                   f'<img src="{logo("sparrows-devs-color.png", fuentes)}" style="width:112px;height:20px">'
+                   f'<span>{html.escape(corto)} — S.I.G.S.M. 2.0.8 · <span class="pageNumber"></span></span></div>')
+            pie = ('<div style="width:100%;text-align:center;font-family:Arial;font-size:7.5pt;color:#555B66">'
+                   'Sparrows Devs · Documentación institucional · S.I.G.S.M. 2.0.8 · Distribución portátil</div>')
+            r = c.cmd('Page.printToPDF', printBackground=True, preferCSSPageSize=True, displayHeaderFooter=con_marco,
+                      headerTemplate=enc if con_marco else '<span></span>', footerTemplate=pie if con_marco else '<span></span>')
+            open(destino, 'wb').write(base64.b64decode(r['data']))
         for nombre in sorted(os.listdir(fuentes)):
-            if not nombre.endswith('.md') or not nombre.startswith('MANUAL_'): continue
+            if not nombre.endswith('.md') or not (nombre.startswith('MANUAL_') or nombre.startswith('INFORME_')): continue
+            if solo and nombre[:-3] not in solo: continue
             md = open(os.path.join(fuentes, nombre), encoding='utf-8').read()
+            meta = metadatos(md)
             titulo = re.search(r'^# (.+)$', md, re.M).group(1)
             cuerpo = convertir(md, fuentes)
-            cuerpo = cuerpo.replace('<h1>', '<div class="portada"><h1>', 1).replace('</h1>', '</h1><p>S.I.G.S.M. · Sparrows Devs · Distribución portátil · ' + datetime.date.today().strftime('%d/%m/%Y') + '</p></div>', 1)
-            doc = f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(titulo)}</title><style>{caras}{CSS}</style></head><body>{cuerpo}</body></html>'
-            tmp = os.path.join(perfil, nombre[:-3] + '.html'); open(tmp, 'w', encoding='utf-8').write(doc)
-            c.ir('file://' + tmp, 0.3)
-            r = c.cmd('Page.printToPDF', printBackground=True, preferCSSPageSize=True, displayHeaderFooter=True,
-                      headerTemplate='<span></span>',
-                      footerTemplate='<div style="font-size:7.5pt;color:#777;width:100%;text-align:center;font-family:Arial">' + html.escape(titulo) + ' · página <span class="pageNumber"></span> de <span class="totalPages"></span></div>')
+            css = f'<style>{CSS}</style>'
+            doc_portada = f'<!doctype html><html lang="es"><head><meta charset="utf-8">{css}<style>@page{{margin:14mm 17mm}}</style></head><body>{portada(titulo, meta, fuentes)}</body></html>'
+            doc_cuerpo = f'<!doctype html><html lang="es"><head><meta charset="utf-8"><title>{html.escape(titulo)}</title>{css}</head><body>{cuerpo}</body></html>'
+            a, b = os.path.join(perfil, 'a.pdf'), os.path.join(perfil, 'b.pdf')
+            imprimir(doc_portada, a, False, '')
+            imprimir(doc_cuerpo, b, True, meta.get('titulo_corto', titulo))
             pdf = os.path.join(salida, nombre[:-3] + '.pdf')
-            open(pdf, 'wb').write(base64.b64decode(r['data']))
+            subprocess.run(['pdfunite', a, b, pdf], check=True)
             print('✔', os.path.basename(pdf))
     finally:
         nav_proc.terminate()

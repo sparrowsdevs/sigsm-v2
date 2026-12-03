@@ -1,3 +1,4 @@
+<!-- tipo: INFORME DE VALIDACIÓN | titulo_corto: Validación de los instaladores | alcance: Demo e Institucional | destinatario: Autoridades y personal técnico del Hospital de Clínicas -->
 # Informe de validación de los instaladores
 
 **Producto:** S.I.G.S.M. 2.0.8 · distribución portátil `SIGSM_USB_DISTRIBUTION` · **Fecha:** 3 de diciembre de 2026
