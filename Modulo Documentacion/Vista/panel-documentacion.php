@@ -37,8 +37,7 @@ asort($categoriasConDocumentos);
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>Panel de Documentación</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
 
     <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.7">
     <link rel="stylesheet" href="assets/css/qr-documento.css?v=2.0.7">
@@ -146,7 +145,7 @@ asort($categoriasConDocumentos);
                 </button>
             </div>
             <div class="modal-body">
-                <p class="qr-titulo-impresion">Hospital de Clínicas</p>
+                <p class="qr-titulo-impresion"><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="qr-lienzo" id="lienzoQr"></div>
                 <p class="qr-instruccion">Escanee este código con la cámara de su celular para ver y descargar los documentos de preparación e indicaciones.</p>
 

@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
+require_once __DIR__ . '/../../Servicios Comunes/Configuracion/Parametros.php';
 require_once __DIR__ . '/../../Modulo Documentacion/Modelo/DocumentoModelo.php';
 require_once __DIR__ . '/../Modelo/EncuestaModelo.php';
 
@@ -15,7 +16,7 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; frame-ancestors 'none'");
 header('Cache-Control: no-store');
 
 function esc(?string $texto): string
@@ -72,10 +73,9 @@ $largoMaximo = EncuestaModelo::LARGO_MAXIMO_COMENTARIO;
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <meta name="robots" content="noindex, nofollow">
-    <title>Encuesta de Satisfacción - Hospital de Clínicas</title>
+    <title>Encuesta de Satisfacción - <?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
 
     <link rel="stylesheet" href="assets/css/encuestas.css">
     <link rel="stylesheet" href="assets/css/encuesta-publica.css">
@@ -85,7 +85,7 @@ $largoMaximo = EncuestaModelo::LARGO_MAXIMO_COMENTARIO;
     <header class="publico-encabezado">
         <span class="material-symbols-outlined">local_hospital</span>
         <div>
-            <p class="publico-hospital">Hospital de Clínicas</p>
+            <p class="publico-hospital"><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
             <p class="publico-subtitulo">Encuesta de satisfacción</p>
         </div>
     </header>
@@ -94,7 +94,7 @@ $largoMaximo = EncuestaModelo::LARGO_MAXIMO_COMENTARIO;
 
         <div class="page-header text-center-mobile">
             <h1>Encuesta de Satisfacción del Usuario</h1>
-            <p>Su opinión es fundamental para mejorar la calidad de nuestros servicios en el Hospital de Clínicas.</p>
+            <p>Su opinión es fundamental para mejorar la calidad de nuestros servicios en <?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>.</p>
             <p class="documento-evaluado">
                 <span class="material-symbols-outlined">description</span>
                 <span>Documento: <strong><?= esc($documento['titulo']) ?></strong></span>
@@ -205,7 +205,7 @@ $largoMaximo = EncuestaModelo::LARGO_MAXIMO_COMENTARIO;
         </section>
 
         <footer class="minimal-footer">
-            <p>© 2026 Hospital de Clínicas "Dr. Manuel Quintela". Todos los derechos reservados.</p>
+            <p>© <?= date('Y') ?> <?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>.</p>
             <p class="nota-anonima">La encuesta es anónima: no guardamos su nombre, cédula ni otros datos personales.</p>
         </footer>
 
