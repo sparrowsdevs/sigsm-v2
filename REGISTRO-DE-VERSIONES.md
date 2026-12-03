@@ -4,6 +4,7 @@ Repositorio: `sparrowsdevs/sigsm-v2`. `main` es la última versión estable. Cad
 
 | Versión | Fecha | Tag | Contenido principal |
 |---|---|---|---|
+| 2.0.8 | 2026-12-03 | — (rama `version/2.0.8`) | Distribución portátil (Demo e Institucional, Docker y nativa, Windows y Linux, respaldos, verificación SHA-256). Asistente de primera instalación con código de un solo uso. Fuentes incluidas (funciona sin Internet). Nombre de la institución configurable. Restablecimiento de contraseña por consola. Informe de auditoría de autenticación institucional. Ver `distribucion/` |
 | 2.0.7 | 2026-12-02 | `v2.0.7` | Código QR propio por documento: se genera al guardar el PDF (token aleatorio único, migración 0007), «Mostrar QR» con descarga en PNG, página pública del documento y accesos auditados. README profesional. Mensajes de commit normalizados |
 | 2.0.6 | 2026-12-02 | `v2.0.6` | Matriz de roles y permisos sin recortes. Nueva solicitud sin «Resumen», en columna centrada. Calendario en español (DD/MM/AAAA) en todo el sistema. Modificación de solicitudes pendientes desde «Ver detalle», con auditoría. Filtro en tiempo real en la agenda de Flota y el buscador de documentos. No se aprueban solicitudes con fecha vencida. Ver `AUDITORIA-OBSERVACIONES-2.0.6.md` |
 | 2.0.5 | 2026-12-02 | `v2.0.5` | Filtros en tiempo real y «Limpiar filtros». «Ver detalle» en ventana. Estadísticas con período en 4 botones y escala de colores. Envío al final del formulario. Tarjetas horizontales. Textos neutros. Ver `AUDITORIA-OBSERVACIONES-2.0.5.md` |
