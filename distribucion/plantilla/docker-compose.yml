@@ -1,0 +1,51 @@
+# S.I.G.S.M. @@TIPO_TITULO@@ — Docker Compose (sin Internet: imágenes cargadas desde docker/imagenes).
+# Las variables vienen de docker/.env, que se genera en cada equipo con contraseñas aleatorias.
+name: ${SIGSM_PROYECTO:?falta SIGSM_PROYECTO}
+
+services:
+  db:
+    image: @@IMAGEN_BD@@
+    pull_policy: never
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?falta DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: database_clinicas
+      TZ: America/Montevideo
+    volumes:
+      - bd:/var/lib/mysql
+@@VOLUMEN_INICIAL@@
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+
+  app:
+    image: @@IMAGEN_APP@@
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${SIGSM_IP:-127.0.0.1}:${SIGSM_PUERTO:?falta SIGSM_PUERTO}:80"
+    environment:
+      SIGSM_ENTORNO: ${SIGSM_ENTORNO:-produccion}
+      SIGSM_DB_HOST: db
+      SIGSM_DB_PORT: "3306"
+      SIGSM_DB_NAME: database_clinicas
+      SIGSM_DB_USER: sigsm_app
+      SIGSM_DB_PASS: ${DB_APP_PASSWORD:?falta DB_APP_PASSWORD}
+      SIGSM_MIGRA_USER: sigsm_migra
+      SIGSM_MIGRA_PASS: ${DB_MIGRA_PASSWORD:?falta DB_MIGRA_PASSWORD}
+      SIGSM_TOKEN: ${SIGSM_TOKEN:?falta SIGSM_TOKEN}
+      SIGSM_URL_BASE: ${SIGSM_URL_BASE:?falta SIGSM_URL_BASE}
+    volumes:
+      - documentos:/var/www/html/Modulo Documentacion/uploads/documentos
+@@VOLUMEN_APP@@
+
+volumes:
+  bd: {}
+  documentos: {}
