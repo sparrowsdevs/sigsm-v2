@@ -2,7 +2,7 @@
 
 Plataforma web para el Hospital de Clínicas «Dr. Manuel Quintela» (Montevideo, Uruguay) que centraliza los traslados no urgentes, la flota de vehículos, la documentación para pacientes y las encuestas de satisfacción, con control de acceso por roles y auditoría de las operaciones.
 
-Versión actual: **2.0.7** (ver [`REGISTRO-DE-VERSIONES.md`](REGISTRO-DE-VERSIONES.md)).
+Versión actual: **2.0.8** (ver [`REGISTRO-DE-VERSIONES.md`](REGISTRO-DE-VERSIONES.md)).
 
 ---
 
@@ -40,6 +40,8 @@ S.I.G.S.M. reúne esos procesos en un solo sistema, con un único inicio de sesi
 - Repositorio público para pacientes (QR general) con buscador y filtro por categoría.
 - Encuesta anónima por documento y estadísticas por año, mes, semana o período, con umbral mínimo de respuestas para proteger el anonimato.
 - Administración de usuarios, roles, matriz de permisos, catálogos, parámetros y visor de auditoría.
+- **Asistente de primera instalación** (2.0.8): una instalación limpia no trae usuarios ni contraseñas predeterminadas; el primer administrador se crea con un código de instalación de un solo uso.
+- **Distribución portátil** (2.0.8): instalaciones Demo e Institucional para copiar a un pendrive, con Docker (sin Internet) o nativa, en Windows y Linux (`distribucion/`).
 - Filtros en tiempo real, detalle en ventana, calendario en español (DD/MM/AAAA) e interfaz adaptada a teléfonos.
 
 ## Módulos
@@ -60,7 +62,7 @@ S.I.G.S.M. reúne esos procesos en un solo sistema, con un único inicio de sesi
 | Servidor | PHP 8.3 sin framework, programación orientada a objetos, patrón MVC por módulo |
 | Base de datos | MySQL 8.4 (InnoDB, `utf8mb4`) mediante PDO con consultas preparadas |
 | Servidor web | Apache (imagen oficial `php:8.3-apache`) |
-| Interfaz | HTML5, CSS3 (Grid y Flexbox) y JavaScript sin librerías; fuentes Montserrat y Open Sans; íconos Material Symbols |
+| Interfaz | HTML5, CSS3 (Grid y Flexbox) y JavaScript sin librerías; fuentes Montserrat y Open Sans e íconos Material Symbols incluidos en `assets/fuentes` (no depende de Internet) |
 | Código QR | `qrcode.js` (biblioteca *qrcode-generator*), incluida en el repositorio: el QR se dibuja en el navegador sin servicios externos |
 | Contenedores | Docker y Docker Compose (desarrollo y pruebas); la imagen es compatible con Podman |
 | Publicación | Proxy inverso con HTTPS (Caddy con certificados de Let's Encrypt) delante del contenedor de la aplicación |
@@ -115,6 +117,7 @@ sigsm-v2/
 │   ├── datos-prueba/                Semilla de datos ficticios para pruebas
 │   └── DER-final/                   Diagrama entidad-relación
 ├── entorno-v2/                      Docker Compose y scripts del entorno local
+├── distribucion/                    Construcción de la distribución portátil (instaladores, manuales, verificación)
 ├── pruebas/                         Pruebas de integración y verificadores de solo lectura
 ├── docker/                          Configuración de Apache y PHP de la imagen
 └── Dockerfile
@@ -196,7 +199,7 @@ sh entorno-v2/recrear-base-prueba.sh
 docker compose -f entorno-v2/docker-compose.yml exec -T app php pruebas/pruebas-integracion.php
 ```
 
-Las pruebas de integración (212 en 2.0.7) cubren permisos y alcances por rol, el circuito de traslados, concurrencia en asignaciones, documentación confidencial, QR por documento, encuestas, paginación, fechas y controles de la plataforma. Modifican datos: al terminar conviene recrear la base de prueba.
+Las pruebas de integración (219 en 2.0.8) cubren permisos y alcances por rol, el circuito de traslados, concurrencia en asignaciones, documentación confidencial, QR por documento, encuestas, paginación, fechas y controles de la plataforma. Modifican datos: al terminar conviene recrear la base de prueba.
 
 **Publicación.** La imagen se construye con el `Dockerfile` de la raíz. En un servidor, la aplicación escucha solo en una dirección local y un proxy inverso con HTTPS la publica; `SIGSM_URL_BASE` debe contener la dirección `https://` definitiva. Antes de actualizar una instancia con datos: respaldo de la base y de los PDF, `migrar.php estado`, `migrar.php aplicar` y verificación.
 

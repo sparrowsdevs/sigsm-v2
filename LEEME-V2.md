@@ -68,7 +68,7 @@ Incluye permisos y alcances por rol, el circuito completo de traslados, carrera 
 asignaciones, documentación confidencial, encuestas, paginación en servidor, límites
 de fechas, controles de la plataforma (rutas internas, cabeceras, cookie, auditoría) y,
 desde 2.0.5, los filtros en tiempo real, el detalle en ventana, las estadísticas y los textos neutros
-(212 pruebas desde 2.0.7).
+(219 pruebas desde 2.0.8).
 
 ## Filtros en tiempo real y detalle en ventana (2.0.5)
 
@@ -109,3 +109,11 @@ credenciales de la instancia compartida ni informes con detalles de infraestruct
 - URL del QR: `SIGSM_URL_BASE` + `/Modulo%20Documentacion/Vista/documento.php?d=<token>` (`AccesoPublico::urlDocumento`). En una instancia publicada, `SIGSM_URL_BASE` debe ser el dominio HTTPS real; si apunta a una dirección local, la ventana del QR lo advierte.
 - Entrega: `servir-documento.php?d=<token>&accion=ver|descargar`. Solo documentos activos y no confidenciales; el token es la única referencia. Auditoría: `documento.qr.ver`, `documento.qr.descargar` (sin IP ni navegador) y `documento.qr.token_invalido`.
 - Interfaz: botón «Mostrar QR» en el panel de documentos y en la carga de archivos (permiso `documentos.qr.ver`); tras cargar un documento, su QR se abre solo.
+
+## Distribución portátil e instalación limpia (2.0.8)
+
+- `distribucion/construir.sh <destino>` arma `SIGSM_USB_DISTRIBUTION` desde un commit: imagen de la aplicación y MySQL exportadas en TAR, Demo con datos ficticios (`exportar-datos-demo.sh`), Institucional limpia, scripts de Windows y Linux, manuales (`documentacion/generar_pdf.py`) y `SHA256SUMS`.
+- `database/instalacion.php`: `preparar-institucional` (quita la cuenta inicial de la V1 y los ejemplos, deja la instalación «pendiente» y emite el código de un solo uso), `nuevo-codigo`, `estado`, `restablecer-contrasena CEDULA`.
+- Asistente web: `Servicios Comunes/Instalacion/` (solo existe con la instalación pendiente; las instalaciones existentes no se ven afectadas).
+- `usuarios-bd.sh` acepta `SIGSM_BD`, `APP_USER`, `MIGRA_USER`, `BD_HOST_USUARIOS` y `MYSQL_CMD` (con los valores de siempre por defecto).
+- (219 pruebas de integración desde 2.0.8.)
