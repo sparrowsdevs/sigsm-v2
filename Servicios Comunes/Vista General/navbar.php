@@ -7,6 +7,7 @@ if (!isset($auth) || !($auth instanceof AuthController)) {
     throw new RuntimeException('navbar.php requiere que $auth (AuthController) ya esté inicializado.');
 }
 require_once __DIR__ . '/menu.php';
+require_once __DIR__ . '/../Configuracion/Parametros.php';
 
 $paginaActual = $paginaActual ?? '';
 $nombreUsuario = trim(($_SESSION['nombre'] ?? '') . ' ' . ($_SESSION['apellido'] ?? ''));
@@ -39,9 +40,9 @@ if (Autorizacion::puede('traslados.solicitud.aprobar')) {
 <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
 <aside class="barra-lateral" id="menu-lateral">
     <div class="encabezado-lateral">
-        <img alt="Hospital de Clínicas Dr. Manuel Quintela" class="logo-marca" src="/img/logosigsm.png">
+        <img alt="<?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>" class="logo-marca" src="/img/logosigsm.png">
         <h2>S.I.G.S.M.</h2>
-        <p>Hospital de Clínicas</p>
+        <p><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
     </div>
 
     <nav class="nav-lateral" aria-label="Menú principal">

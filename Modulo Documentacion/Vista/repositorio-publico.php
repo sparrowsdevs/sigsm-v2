@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
+require_once __DIR__ . '/../../Servicios Comunes/Configuracion/Parametros.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 
 // Cabeceras de seguridad: sin indexación, sin referer (el token va en la URL),
@@ -9,7 +10,7 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; frame-ancestors 'none'");
 header('Cache-Control: private, max-age=0, must-revalidate');
 
 $token = $_GET['t'] ?? '';
@@ -51,8 +52,7 @@ function esc(?string $texto): string
     <meta name="robots" content="noindex, nofollow">
     <title>Documentación para pacientes</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
 
     <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.6">
     <link rel="stylesheet" href="assets/css/repositorio-publico.css">
@@ -62,7 +62,7 @@ function esc(?string $texto): string
     <header class="publico-encabezado">
         <span class="material-symbols-outlined">local_hospital</span>
         <div>
-            <p class="publico-hospital">Hospital de Clínicas</p>
+            <p class="publico-hospital"><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
             <p class="publico-subtitulo">Documentación para pacientes</p>
         </div>
     </header>

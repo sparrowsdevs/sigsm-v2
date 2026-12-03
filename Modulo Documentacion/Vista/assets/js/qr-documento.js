@@ -42,7 +42,7 @@
         ctx.font = '600 18px "Open Sans", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#002d5b';
         lineas.forEach(function (l, i) { ctx.fillText(l, lado / 2, lado + 14 + i * 24); });
         ctx.font = '14px "Open Sans", Arial, sans-serif'; ctx.fillStyle = '#44474e';
-        ctx.fillText('Hospital de Clínicas · Escanee para ver el documento', lado / 2, lado + 14 + lineas.length * 24 + 10);
+        ctx.fillText((modal.dataset.institucion || 'S.I.G.S.M.') + ' · Escanee para ver el documento', lado / 2, lado + 14 + lineas.length * 24 + 10);
         const a = document.createElement('a');
         a.href = c.toDataURL('image/png');
         a.download = 'QR - ' + actual.titulo.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.png';

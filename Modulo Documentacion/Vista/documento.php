@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Servicios Comunes/Seguridad/AccesoPublico.php';
+require_once __DIR__ . '/../../Servicios Comunes/Configuracion/Parametros.php';
 require_once __DIR__ . '/../Modelo/DocumentoModelo.php';
 require_once __DIR__ . '/../../Servicios Comunes/Auditoria/Auditoria.php';
 
@@ -15,7 +16,7 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; frame-ancestors 'none'");
 header('Cache-Control: private, max-age=0, must-revalidate');
 
 $token = is_string($_GET['d'] ?? null) ? $_GET['d'] : '';
@@ -41,9 +42,8 @@ $urlPdf = '../Controlador/servir-documento.php?d=' . rawurlencode($token);
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title><?= $disponible ? e($documento['titulo']) . ' · ' : '' ?>Hospital de Clínicas</title>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <title><?= $disponible ? e($documento['titulo']) . ' · ' : '' ?><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></title>
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
     <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.7">
     <link rel="stylesheet" href="assets/css/repositorio-publico.css?v=2.0.7">
 </head>
@@ -51,7 +51,7 @@ $urlPdf = '../Controlador/servir-documento.php?d=' . rawurlencode($token);
     <header class="publico-encabezado">
         <span class="material-symbols-outlined">local_hospital</span>
         <div>
-            <p class="publico-hospital">Hospital de Clínicas</p>
+            <p class="publico-hospital"><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
             <p class="publico-subtitulo">Documento para pacientes</p>
         </div>
     </header>

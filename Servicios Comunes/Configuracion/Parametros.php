@@ -20,6 +20,7 @@ final class Parametros
         'seguridad.login_bloqueo_min' => '15',
         'seguridad.contrasena_min' => '10',
         'sistema.fecha_inicio' => '2025-01-01',
+        'institucion.nombre' => 'Hospital de Clínicas',
     ];
 
     public static function texto(string $clave): string
@@ -45,6 +46,13 @@ final class Parametros
     public static function booleano(string $clave): bool
     {
         return self::texto($clave) === '1';
+    }
+
+    /** Nombre de la institución que se muestra en pantallas e impresos (2.0.8; se define en el asistente de instalación). */
+    public static function institucion(): string
+    {
+        $nombre = trim(self::texto('institucion.nombre'));
+        return $nombre !== '' ? $nombre : self::POR_DEFECTO['institucion.nombre'];
     }
 
     public static function limpiarCache(): void
