@@ -148,7 +148,10 @@ function Iniciar-Docker([switch]$Red) {
     Compose @('up', '-d'); Esperar-Salud 'app'
     $url = Leer-Env 'SIGSM_URL_BASE'
     Ok "S.I.G.S.M. ($TIPO) está funcionando en: $url"
-    if (($TIPO -eq 'institucional') -and (Test-Path (Join-Path $DIR 'CODIGO_INSTALACION.txt'))) { Info 'Si es la primera vez, complete el asistente con el código de CODIGO_INSTALACION.txt' }
+    if ($TIPO -eq 'institucional') {
+        $estado = & docker compose --project-directory (Join-Path $DIR 'docker') -f (Join-Path $DIR 'docker\docker-compose.yml') --env-file $ENV_FILE exec -T app php /opt/sigsm/database/instalacion.php estado 2>$null
+        if ($estado -match 'pendiente') { Info 'Falta la configuración inicial: abra la dirección y complete el asistente con el código de CODIGO_INSTALACION.txt' }
+    }
     Start-Process "$url/index.php"
 }
 function Detener-Docker { Requisitos-Docker; if (-not (Test-Path $ENV_FILE)) { Aviso 'No está instalado en este equipo.'; return }; Compose @('stop'); Ok "S.I.G.S.M. ($TIPO) detenido. Los datos se conservan." }

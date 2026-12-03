@@ -22,6 +22,10 @@ servicio() { # servicio <accion> <nombre>
     if hay_systemd; then systemctl "$1" "$2"; else service "$2" "$1"; fi
 }
 
+# El servidor web (www-data/apache) debe poder atravesar la carpeta del socket de MySQL.
+# Con systemd ya es 755; sin systemd (contenedores, WSL) el script de inicio puede dejarla en 700.
+socket_accesible() { for d in /var/run/mysqld /run/mysqld; do [ -d "$d" ] && chmod 755 "$d"; done; return 0; }
+
 detectar_distribucion() {
     [ -r /etc/os-release ] || error "No se pudo identificar la distribución (falta /etc/os-release)."
     # shellcheck source=/dev/null
@@ -46,7 +50,8 @@ instalar_paquetes() {
     command -v php >/dev/null 2>&1 || faltan=1
     command -v mysqld >/dev/null 2>&1 || command -v mysql >/dev/null 2>&1 || faltan=1
     { command -v apache2 >/dev/null 2>&1 || command -v httpd >/dev/null 2>&1; } || faltan=1
-    if [ "$faltan" = 0 ] && php -m | grep -qi pdo_mysql && php -m | grep -qi mbstring; then
+    local mods=""; [ "$faltan" = 0 ] && mods=$(php -m)
+    if [ "$faltan" = 0 ] && grep -qix pdo_mysql <<<"$mods" && grep -qix mbstring <<<"$mods"; then
         info "PHP, MySQL y Apache ya están instalados: se usan los existentes."
         return 0
     fi
@@ -65,11 +70,12 @@ verificar_versiones() {
     local php_v mysql_v
     php_v=$(php -r 'echo PHP_VERSION;')
     php -r 'exit(version_compare(PHP_VERSION, "8.1.0", ">=") ? 0 : 1);' || error "Se necesita PHP 8.1 o superior (hay $php_v)."
+    local mods; mods=$(php -m)
     for ext in pdo_mysql mbstring fileinfo iconv; do
-        php -m | grep -qi "^$ext\$" || error "Falta la extensión de PHP «$ext»."
+        grep -qix "$ext" <<<"$mods" || error "Falta la extensión de PHP «$ext»."
     done
     mysql_v=$(mysqld --version 2>/dev/null || mysql --version)
-    if printf '%s' "$mysql_v" | grep -qi mariadb; then
+    if [[ "${mysql_v,,}" == *mariadb* ]]; then
         error "Se encontró MariaDB ($mysql_v). S.I.G.S.M. requiere MySQL 8.0.16 o superior."
     fi
     ok "PHP $php_v · $(printf '%s' "$mysql_v" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1) (MySQL)"
@@ -90,6 +96,7 @@ instalar_nativo() {
     [ -f "$MARCA_NATIVO" ] && { info "S.I.G.S.M. ($TIPO) ya está instalado en modo nativo."; iniciar_nativo; return 0; }
 
     servicio start "$BD_SERVICIO" >/dev/null 2>&1 || true
+    socket_accesible
     for _ in $(seq 1 30); do mysql_root -e 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
     mysql_root -e 'SELECT 1' >/dev/null 2>&1 || error "No se pudo conectar a MySQL como root por socket."
     if [ "$(mysql_root -N -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$NOMBRE_BD'")" != 0 ]; then
@@ -203,13 +210,15 @@ EOF
     } > "$conf"
     chmod 600 "$conf"
     [ "$WEB" = apache2 ] && a2ensite -q "sigsm-$TIPO" >/dev/null
-    if [ "$WEB" = apache2 ]; then apache2ctl configtest 2>&1 | grep -q "Syntax OK" || error "La configuración de Apache tiene errores: apache2ctl configtest"; fi
+    if [ "$WEB" = apache2 ]; then [[ "$(apache2ctl configtest 2>&1)" == *"Syntax OK"* ]] || error "La configuración de Apache tiene errores: apache2ctl configtest"; fi
     ok "Apache configurado en $ip:$PUERTO"
 }
 
 iniciar_nativo() {
     detectar_distribucion >/dev/null
     servicio start "$BD_SERVICIO" >/dev/null 2>&1 || true
+    socket_accesible
+    [ "$WEB" = apache2 ] && a2ensite -q "sigsm-$TIPO" >/dev/null 2>&1
     if [ "$WEB" = apache2 ] && ! hay_systemd; then apache2ctl -k graceful >/dev/null 2>&1 || apache2ctl -k start; else servicio restart "$WEB" >/dev/null 2>&1 || servicio start "$WEB"; fi
     local url; url=$(grep '^SIGSM_URL_BASE=' "$ENV_NATIVO" | cut -d= -f2-)
     for _ in $(seq 1 30); do curl -s -o /dev/null "$url/index.php" && break; sleep 1; done
