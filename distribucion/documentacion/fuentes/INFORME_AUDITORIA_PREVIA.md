@@ -1,3 +1,4 @@
+<!-- tipo: INFORME TÉCNICO | titulo_corto: Auditoría previa | alcance: Demo e Institucional | destinatario: Personal técnico responsable de la instalación -->
 # Auditoría previa: estado real de S.I.G.S.M. antes de preparar la distribución portátil
 
 **Fecha:** 3 de diciembre de 2026 · **Base auditada:** rama `version/2.0.7` (commit `2a9cd21`), que pasó a ser la base de la 2.0.8.

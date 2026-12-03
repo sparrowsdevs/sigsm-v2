@@ -1,3 +1,4 @@
+<!-- tipo: INFORME TÉCNICO | titulo_corto: Integración con el sistema de identificación | alcance: Institucional | destinatario: Autoridades y equipo técnico de identidad del Hospital de Clínicas -->
 # Informe de auditoría: integración de S.I.G.S.M. con el sistema de identificación del Hospital
 
 **Producto:** S.I.G.S.M. 2.0.8 · **Equipo:** Sparrows Devs · **Fecha:** 3 de diciembre de 2026
