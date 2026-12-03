@@ -803,6 +803,29 @@ $antes = $contarPdf();
 [, $jN] = api('10000010', $DOC, ['accion' => 'crear', 'titulo' => 'Sin PDF', 'id_categoria' => 1]);
 prueba('Sin PDF guardado no hay documento ni QR', ($jN['exito'] ?? true) === false && (int) uno("SELECT COUNT(*) FROM documento WHERE titulo = 'Sin PDF'") === 0 && $contarPdf() === $antes);
 
+// ======================================================================
+seccion('16. Versión 2.0.8: asistente de instalación, fuentes locales e institución configurable');
+// ======================================================================
+$INST = '/Servicios%20Comunes/Instalacion';
+[$c, , $cab] = http('anon', 'GET', "$INST/asistente.php");
+prueba('Instalación existente: el asistente no está disponible (redirige al login)', $c === 302 && str_contains($cab, 'Location: /index.php'));
+[$c, $cuerpo] = http('anon', 'POST', "$INST/procesar-instalacion.php", ['accion' => 'finalizar']);
+$j = json_decode($cuerpo, true) ?: [];
+prueba('Instalación existente: el endpoint del asistente responde 409 y no crea nada', $c === 409 && ($j['exito'] ?? true) === false);
+prueba('El intento queda auditado', (int) uno("SELECT COUNT(*) FROM auditoria WHERE accion = 'instalacion.acceso_denegado'") >= 1);
+[$c] = http('anon', 'GET', '/database/instalacion.php');
+prueba('La herramienta de consola no se sirve por HTTP', $c === 403 || $c === 404);
+[$c, $html] = http('anon', 'GET', '/index.php');
+prueba('Login sin recursos externos (fuentes locales, sin Google)', $c === 200 && !str_contains($html, 'googleapis') && !str_contains($html, 'googleusercontent') && str_contains($html, '/assets/fuentes/fuentes.css'));
+[$c, $css] = http('anon', 'GET', '/assets/fuentes/fuentes.css');
+[$c2, $woff] = http('anon', 'GET', '/assets/fuentes/MaterialSymbolsOutlined.woff2');
+prueba('Las fuentes se sirven desde el propio servidor', $c === 200 && str_contains($css, 'Material Symbols Outlined') && $c2 === 200 && str_starts_with($woff, 'wOF2'));
+$pdo->exec("INSERT INTO configuracion (clave, valor, tipo) VALUES ('institucion.nombre', 'Institución Ejemplo', 'texto') ON DUPLICATE KEY UPDATE valor = VALUES(valor)");
+[, $html] = http('anon', 'GET', '/index.php');
+[, $html2] = http('anon', 'GET', '/Modulo%20Documentacion/Vista/repositorio-publico.php?t=' . rawurlencode((string) getenv('SIGSM_TOKEN')));
+prueba('El nombre de la institución configurado se muestra en el login y en el repositorio público', str_contains($html, 'Institución Ejemplo') && str_contains($html2, 'Institución Ejemplo'));
+$pdo->exec("UPDATE configuracion SET valor = '' WHERE clave = 'institucion.nombre'"); // vacío = nombre por defecto
+
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
     echo "  - $f\n";
