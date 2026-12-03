@@ -87,8 +87,8 @@ esperar_salud() {
 }
 
 puerto_libre() {
-    if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$PUERTO\$"; then
-        if ! compose ps -q app 2>/dev/null | grep -q .; then
+    if command -v ss >/dev/null 2>&1 && [[ "$(ss -ltn 2>/dev/null | awk '{print $4}')" =~ [:.]$PUERTO($|[[:space:]]) ]]; then
+        if [ -z "$(compose ps -q app 2>/dev/null)" ]; then
             error "El puerto $PUERTO está ocupado por otro programa. Cambie PUERTO en instalacion.conf antes de la primera instalación."
         fi
     fi
@@ -136,7 +136,9 @@ iniciar_docker() {
     esperar_salud app
     local url; url=$(leer_env SIGSM_URL_BASE)
     ok "S.I.G.S.M. ($TIPO) está funcionando en: $url"
-    [ "$TIPO" = institucional ] && [ -f "$DIR/CODIGO_INSTALACION.txt" ] && info "Si es la primera vez, abra la dirección y complete el asistente con el código de CODIGO_INSTALACION.txt"
+    if [ "$TIPO" = institucional ] && [[ "$(compose exec -T app php /opt/sigsm/database/instalacion.php estado 2>/dev/null)" == *pendiente* ]]; then
+        info "Falta la configuración inicial: abra la dirección y complete el asistente con el código de CODIGO_INSTALACION.txt"
+    fi
     if [ "${SIGSM_SIN_NAVEGADOR:-0}" != "1" ] && command -v xdg-open >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
         xdg-open "$url/index.php" >/dev/null 2>&1 || true
     fi
