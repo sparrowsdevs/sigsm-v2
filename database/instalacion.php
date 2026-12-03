@@ -5,6 +5,7 @@
  *   php database/instalacion.php estado
  *   php database/instalacion.php preparar-institucional [--codigo-archivo RUTA]
  *   php database/instalacion.php nuevo-codigo          [--codigo-archivo RUTA]
+ *   php database/instalacion.php restablecer-contrasena CEDULA
  *
  * preparar-institucional parte de una base recién creada (esquema base + migraciones) y:
  *   - verifica que NO tenga datos operativos (solicitudes, traslados, documentos, encuestas, pacientes…)
@@ -14,6 +15,8 @@
  *   - deja la instalación «pendiente» y genera un CÓDIGO DE INSTALACIÓN de un solo uso
  *     (100 bits aleatorios; en la base se guarda solo su hash) que pide el asistente web.
  * nuevo-codigo reemplaza el código (por ejemplo, si se perdió) mientras la instalación siga pendiente.
+ * restablecer-contrasena da una contraseña TEMPORAL a una cuenta (por ejemplo, el único administrador que
+ *   olvidó la suya). Solo por consola: exige acceso al servidor. Obliga a cambiarla y queda auditado.
  *
  * Usa el usuario de migraciones (SIGSM_MIGRA_USER / SIGSM_MIGRA_PASS), igual que migrar.php.
  */
@@ -155,7 +158,34 @@ switch ($comando) {
         $emitirCodigo();
         exit(0);
 
+    case 'restablecer-contrasena':
+        $cedula = preg_replace('/\D/', '', $argv[2] ?? '') ?? '';
+        $u = $pdo->prepare('SELECT id_usuario, activo FROM usuario WHERE cedula = :c');
+        $u->execute([':c' => $cedula]);
+        $fila = $u->fetch();
+        if ($fila === false) {
+            fwrite(STDERR, "No existe un usuario con la cédula indicada.\n");
+            exit(1);
+        }
+        $alfabeto = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        $temporal = '';
+        for ($i = 0; $i < 14; $i++) {
+            $temporal .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
+        }
+        $temporal .= '-' . random_int(10, 99) . '!';
+        $pdo->prepare('UPDATE usuario SET contrasena = :h, debe_cambiar_contrasena = 1, intentos_fallidos = 0, bloqueado_hasta = NULL,
+                       version_permisos = version_permisos + 1 WHERE id_usuario = :id')
+            ->execute([':h' => password_hash($temporal, PASSWORD_DEFAULT), ':id' => $fila['id_usuario']]);
+        $pdo->prepare("INSERT INTO auditoria (id_usuario, accion, entidad, id_entidad, motivo, resultado, ip)
+                       VALUES (NULL, 'usuario.contrasena.restablecida_consola', 'usuario', :id, 'Contraseña temporal emitida por consola (instalacion.php)', 'ok', 'cli')")
+            ->execute([':id' => $fila['id_usuario']]);
+        echo "Contraseña temporal (debe cambiarse al ingresar): $temporal\n";
+        if (!$fila['activo']) {
+            echo "Atención: la cuenta está SUSPENDIDA; otro administrador debe reactivarla.\n";
+        }
+        exit(0);
+
     default:
-        fwrite(STDERR, "Uso: php database/instalacion.php estado | preparar-institucional | nuevo-codigo [--codigo-archivo RUTA]\n");
+        fwrite(STDERR, "Uso: php database/instalacion.php estado | preparar-institucional | nuevo-codigo [--codigo-archivo RUTA] | restablecer-contrasena CEDULA\n");
         exit(2);
 }
