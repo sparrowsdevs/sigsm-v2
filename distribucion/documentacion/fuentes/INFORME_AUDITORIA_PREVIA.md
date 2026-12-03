@@ -4,7 +4,7 @@
 
 **Método:** lectura del código, inspección de la base de datos creada desde cero en un entorno aislado, revisión de la configuración de Apache, PHP y Docker, y búsqueda de antecedentes de instalación portátil en el equipo de trabajo.
 
-**Respaldo previo:** antes de modificar nada se respaldó el proyecto completo en `~/sigsm-respaldos/pre-usb-20261203/`:
+**Respaldo previo:** antes de modificar nada se respaldó el proyecto completo, fuera del repositorio:
 
 - un `git bundle` con todas las ramas;
 - el árbol de trabajo en un `tar.gz`;
@@ -133,7 +133,7 @@ Las migraciones agregan:
 - solicitudes, traslados y unas 670 respuestas de encuesta;
 - además conserva la cuenta 12345678 de la V1 y una cuenta legada ficticia, 19000001.
 
-**Instancia compartida `v2.sigsm.xyz`.** Contiene las cuentas del equipo y el trabajo cargado por sus integrantes, con credenciales compartidas. **No se usó para la demo:**
+**Instancia compartida de validación del equipo.** Contiene las cuentas del equipo y el trabajo cargado por sus integrantes, con credenciales compartidas. **No se usó para la demo:**
 
 - incluirla habría distribuido credenciales del servidor y datos de personas reales (los integrantes);
 - la demo se construye de forma reproducible a partir de la semilla ficticia.
