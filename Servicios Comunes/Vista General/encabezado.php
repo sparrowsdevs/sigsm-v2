@@ -15,10 +15,7 @@ $estilosExtra = $estilosExtra ?? [];
     <meta name="csrf-token" content="<?= esc(Csrf::token()) ?>">
     <title><?= esc($tituloPagina) ?> - S.I.G.S.M.</title>
 
-    <link href="https://fonts.googleapis.com" rel="preconnect">
-    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
 
     <link rel="stylesheet" href="/Modulo%20Ambulancias/Vista/assets/css/panel-gestion.css?v=2.0.6">
     <link rel="stylesheet" href="/Servicios%20Comunes/Vista%20General/assets/css/navbar.css">
