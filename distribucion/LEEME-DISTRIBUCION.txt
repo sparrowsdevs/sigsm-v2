@@ -1,0 +1,31 @@
+S.I.G.S.M. — Sistema Informático de Gestión de Servicios Médicos
+Distribución portátil · Sparrows Devs
+=====================================================================
+
+Esta carpeta se puede copiar completa a un pendrive o disco y llevar a otro equipo.
+Contiene dos instalaciones INDEPENDIENTES (no comparten base de datos, configuración ni archivos):
+
+  01_SIGSM_DEMO           Demostración y capacitación, con datos FICTICIOS ya cargados.
+                          Dirección al iniciar: http://127.0.0.1:8181
+  02_SIGSM_INSTITUCIONAL  Instalación limpia para una institución: sin usuarios ni datos de prueba.
+                          La primera vez abre el asistente de configuración.
+                          Dirección al iniciar: http://127.0.0.1:8182
+  03_DOCUMENTACION        Manuales (PDF) e informes.
+  04_VERIFICACION         Comprobación de integridad (SHA-256) de toda la distribución.
+
+ANTES DE INSTALAR
+  1. Copie la carpeta completa al disco del equipo (recomendado; desde el pendrive también funciona,
+     pero es más lento y los pendrives FAT32/exFAT no conservan los permisos de Linux).
+  2. Verifique la copia:  Windows: 04_VERIFICACION\VERIFICAR_WINDOWS.bat
+                          Linux:   bash 04_VERIFICACION/VERIFICAR_LINUX.sh
+
+MODALIDADES
+  Docker (recomendada, funciona sin Internet: las imágenes vienen incluidas)
+    Windows 10/11: Docker Desktop con WSL2 → doble clic en INICIAR_WINDOWS.bat
+    Linux:         Docker Engine + Compose v2 → bash INICIAR_LINUX.sh
+  Nativa (sin Docker)
+    Linux (probada en Ubuntu 24.04): sudo bash nativo/INSTALAR_NATIVO_LINUX.sh  (descarga paquetes del sistema)
+    Windows: nativo\INSTALAR_NATIVO_WINDOWS.bat  (requiere PHP 8.x y MySQL 8 instalados; uso en un solo equipo)
+
+Detalles, requisitos y limitaciones: 03_DOCUMENTACION.
+La distribución no contiene contraseñas ni secretos: cada equipo genera los suyos al instalar.

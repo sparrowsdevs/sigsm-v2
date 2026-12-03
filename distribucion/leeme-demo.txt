@@ -1,0 +1,19 @@
+S.I.G.S.M. — DEMO (datos ficticios)
+=====================================
+
+Para mostrar y capacitar. Los datos son ficticios: pacientes «Paciente Ficticio…», usuarios «(Prueba)»,
+documentos PDF de ejemplo. No cargue información real en esta instalación.
+
+INICIAR    Windows: INICIAR_WINDOWS.bat      Linux: bash INICIAR_LINUX.sh
+DETENER    Windows: DETENER_WINDOWS.bat      Linux: bash DETENER_LINUX.sh
+ESTADO     Windows: ESTADO_SISTEMA.bat       Linux: bash ESTADO_SISTEMA.sh
+RESPALDAR  Windows: RESPALDAR_WINDOWS.bat    Linux: bash RESPALDAR_LINUX.sh
+RESTAURAR  Windows: RESTAURAR_WINDOWS.bat    Linux: bash RESTAURAR_LINUX.sh respaldos/<carpeta>
+VOLVER A LOS DATOS ORIGINALES DE LA DEMO:  herramientas/REINICIAR_DATOS_DEMO_(WINDOWS.bat|LINUX.sh)
+
+Dirección: http://127.0.0.1:8181 (puerto en instalacion.conf).
+Cuentas de demostración: la pantalla de inicio de sesión las lista (todas usan la contraseña
+de prueba que se muestra allí). Son ficticias y solo existen en esta demo.
+
+Para que teléfonos de la misma red escaneen los QR, haga la PRIMERA instalación con:
+  Linux: bash INICIAR_LINUX.sh --red      Windows (PowerShell): .\INICIAR_WINDOWS.ps1 -Red
