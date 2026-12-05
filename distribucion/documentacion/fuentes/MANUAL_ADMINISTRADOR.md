@@ -70,4 +70,4 @@ La dirección codificada en los QR es la configurada en `SIGSM_URL_BASE`, y tien
 - Haga respaldos con regularidad y guarde copias fuera del equipo, como se explica en el *Manual de respaldos y restauración*.
 - No comparta `docker/.env` ni `/etc/sigsm-*.env`: contienen las contraseñas de la base de datos de ese equipo.
 - Revise periódicamente la auditoría y las cuentas que no se usan.
-- Si el sistema se instala en una institución distinta del Hospital de Clínicas, reemplace el logotipo `img/logosigsm.png`, que incluye la marca del Hospital, en la carpeta `aplicacion` antes de instalar.
+- Las pantallas muestran el logotipo de Sparrows Devs (`img/sparrows-devs.png`). El nombre de la institución no forma parte de la imagen: se define en el asistente y se cambia en *Administración › Catálogos y configuración*.

@@ -40,7 +40,7 @@ if (Autorizacion::puede('traslados.solicitud.aprobar')) {
 <a class="saltar-contenido" href="#contenido">Saltar al contenido</a>
 <aside class="barra-lateral" id="menu-lateral">
     <div class="encabezado-lateral">
-        <img alt="<?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>" class="logo-marca" src="/img/logosigsm.png">
+        <img alt="Sparrows Devs" class="logo-marca" src="/img/sparrows-devs.png">
         <h2>S.I.G.S.M.</h2>
         <p><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
     </div>

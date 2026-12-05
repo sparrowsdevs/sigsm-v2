@@ -235,6 +235,6 @@ Se buscó en el equipo de trabajo cualquier rastro de una distribución portáti
 | 4 | No existía un mecanismo de primera instalación | Asistente con código de un solo uso |
 | 5 | Si se perdía la contraseña del único administrador, no había recuperación | `instalacion.php restablecer-contrasena` (solo consola, auditado) |
 | 6 | `usuarios-bd.sh` con nombres fijos | Parametrizado (base, usuarios, host): permite dos instalaciones nativas en un mismo MySQL |
-| 7 | El logo `img/logosigsm.png` incluye la marca del Hospital de Clínicas | Se mantiene (el producto se presenta al Hospital). Otra institución debe reemplazarlo |
+| 7 | El logo `img/logosigsm.png` incluye la marca del Hospital de Clínicas | Reemplazado por el logotipo de Sparrows Devs (`img/sparrows-devs.png`) y retirado del proyecto; el nombre de la institución se muestra como texto configurable |
 | 8 | `documentos.confidencial.gestionar` sin rol asignado | Se documenta en el manual del administrador |
 | 9 | El `docker-compose.yml` de la raíz es de la V1 | Se aclara en el README; la distribución usa sus propios archivos |

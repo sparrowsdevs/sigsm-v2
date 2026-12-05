@@ -34,7 +34,7 @@ $usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/dat
     
     <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
     
-    <link rel="stylesheet" href="assets/css/inicio-sesion.css">
+    <link rel="stylesheet" href="assets/css/inicio-sesion.css?v=2.0.8">
 </head>
 <body>
 
@@ -48,7 +48,7 @@ $usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/dat
             
             <div class="cuerpo-tarjeta">
                 <div class="encabezado-tarjeta">
-                    <img alt="<?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>" class="logo-marca" src="./img/logosigsm.png">
+                    <img alt="Sparrows Devs" class="logo-marca" src="./img/sparrows-devs.png">
                     <h1 class="titulo-login">Inicio de Sesión</h1>
                     <p class="subtitulo">Sistema de Gestión de Servicios Médicos</p>
                 </div>
