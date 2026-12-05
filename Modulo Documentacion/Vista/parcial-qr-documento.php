@@ -1,5 +1,9 @@
 <?php
 /* 2.0.7 — Ventana «Mostrar QR» de un documento (la completa assets/js/qr-documento.js con los datos del botón). */
+if (!class_exists('Parametros', false)) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 ?>
 <div class="qrdoc-fondo" id="modalQrDocumento" data-institucion="<?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?>" hidden>
     <div class="qrdoc-caja" role="dialog" aria-modal="true" aria-labelledby="qrdocTitulo">

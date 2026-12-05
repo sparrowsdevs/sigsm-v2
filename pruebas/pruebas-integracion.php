@@ -784,7 +784,7 @@ prueba('Confidencial: tiene token (migración) pero el QR no da acceso (404)', p
 [, $html3] = http('10000014', 'GET', '/Modulo%20Documentacion/Vista/cargar-documento.php');
 prueba('Confidencial: ninguna pantalla muestra su QR', !str_contains($html . $html3, $tC));
 [$c] = http('anon', 'GET', '/Modulo%20Documentacion/Vista/parcial-qr-documento.php');
-prueba('El parcial del modal no expone datos ni errores al abrirse directo', $c === 200 || $c === 403 || $c === 404);
+prueba('El parcial del modal no expone datos ni errores al abrirse directo (404)', $c === 404);
 // Reversión: se fuerza una falla al registrar (después de guardar el PDF) con una restricción CHECK temporal
 $migra = new PDO('mysql:host=' . getenv('SIGSM_DB_HOST') . ';dbname=' . getenv('SIGSM_DB_NAME') . ';charset=utf8mb4', getenv('SIGSM_MIGRA_USER'), getenv('SIGSM_MIGRA_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $disparador = false;
