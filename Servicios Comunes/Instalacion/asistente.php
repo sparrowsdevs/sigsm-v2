@@ -59,7 +59,7 @@ $rotulos = [
 <body>
 <main class="inst">
     <header class="inst-cabecera">
-        <img src="/img/logosigsm.png" alt="S.I.G.S.M." class="inst-logo">
+        <img src="/img/sparrows-devs.png" alt="Sparrows Devs" class="inst-logo">
         <div>
             <h1>Configuración de una nueva instalación</h1>
             <p>S.I.G.S.M. — Sistema Informático de Gestión de Servicios Médicos</p>

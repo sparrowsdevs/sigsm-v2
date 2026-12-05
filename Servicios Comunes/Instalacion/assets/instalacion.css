@@ -4,7 +4,7 @@
 body { margin: 0; background: var(--fondo); font-family: 'Open Sans', Arial, sans-serif; color: #1a1c1e; }
 .inst { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
 .inst-cabecera { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
-.inst-logo { width: 72px; height: auto; }
+.inst-logo { width: 168px; max-width: 40vw; height: auto; flex-shrink: 0; background: #fff; padding: 8px 12px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 37, 75, .08); }
 .inst-cabecera h1 { font-family: 'Montserrat', Arial, sans-serif; font-size: 22px; color: var(--azul); margin: 0 0 4px; }
 .inst-cabecera p { margin: 0; color: var(--gris); font-size: 14px; }
 .inst-pasos { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 16px; counter-reset: paso; flex-wrap: wrap; }
