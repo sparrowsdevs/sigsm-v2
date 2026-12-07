@@ -60,3 +60,8 @@
     background-color: rgba(24, 106, 173, 0.08);
     text-decoration: underline;
 }
+
+/* 2.0.7 — página de un documento (QR propio) */
+.documento-unico { max-width: 640px; margin: 24px auto; }
+.documento-unico .doc-title { font-size: 22px; }
+.documento-nota { margin-top: 14px; font-size: 13px; color: #44474e; text-align: center; }

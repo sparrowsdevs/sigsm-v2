@@ -17,30 +17,36 @@
 set -eu
 : "${APP_PASS:?Falta APP_PASS}"
 : "${MIGRA_PASS:?Falta MIGRA_PASS}"
-DB=database_clinicas
-M="mysql -uroot -p$MYSQL_ROOT_PASSWORD --batch --skip-column-names"
+# 2.0.8: base, usuarios, host y cliente parametrizables (instalación nativa con varias instancias
+# en un mismo servidor MySQL). Sin variables, el comportamiento es el de siempre.
+DB=${SIGSM_BD:-database_clinicas}
+APP_USER=${APP_USER:-sigsm_app}
+MIGRA_USER=${MIGRA_USER:-sigsm_migra}
+H=${BD_HOST_USUARIOS:-%}
+M=${MYSQL_CMD:-"mysql -uroot -p$MYSQL_ROOT_PASSWORD"}
+M="$M --batch --skip-column-names"
 
 $M 2>/dev/null <<SQL
-CREATE USER IF NOT EXISTS 'sigsm_migra'@'%' IDENTIFIED BY '$MIGRA_PASS';
-ALTER USER 'sigsm_migra'@'%' IDENTIFIED BY '$MIGRA_PASS';
-GRANT ALL PRIVILEGES ON \`$DB\`.* TO 'sigsm_migra'@'%';
-CREATE USER IF NOT EXISTS 'sigsm_app'@'%' IDENTIFIED BY '$APP_PASS';
-ALTER USER 'sigsm_app'@'%' IDENTIFIED BY '$APP_PASS';
+CREATE USER IF NOT EXISTS '$MIGRA_USER'@'$H' IDENTIFIED BY '$MIGRA_PASS';
+ALTER USER '$MIGRA_USER'@'$H' IDENTIFIED BY '$MIGRA_PASS';
+GRANT ALL PRIVILEGES ON \`$DB\`.* TO '$MIGRA_USER'@'$H';
+CREATE USER IF NOT EXISTS '$APP_USER'@'$H' IDENTIFIED BY '$APP_PASS';
+ALTER USER '$APP_USER'@'$H' IDENTIFIED BY '$APP_PASS';
 SQL
 
 # Se reconstruyen los permisos de sigsm_app desde cero
-$M -e "REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'sigsm_app'@'%';" 2>/dev/null || true
+$M -e "REVOKE ALL PRIVILEGES, GRANT OPTION FROM '$APP_USER'@'$H';" 2>/dev/null || true
 
 TABLAS=$($M -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$DB' AND table_type='BASE TABLE';" 2>/dev/null)
 SQL=""
 for T in $TABLAS; do
   case "$T" in
-    auditoria)      SQL="$SQL GRANT SELECT, INSERT ON \`$DB\`.\`$T\` TO 'sigsm_app'@'%';" ;;
-    schema_version) SQL="$SQL GRANT SELECT ON \`$DB\`.\`$T\` TO 'sigsm_app'@'%';" ;;
-    rol_permiso)    SQL="$SQL GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB\`.\`$T\` TO 'sigsm_app'@'%';" ;;
-    *)              SQL="$SQL GRANT SELECT, INSERT, UPDATE ON \`$DB\`.\`$T\` TO 'sigsm_app'@'%';" ;;
+    auditoria)      SQL="$SQL GRANT SELECT, INSERT ON \`$DB\`.\`$T\` TO '$APP_USER'@'$H';" ;;
+    schema_version) SQL="$SQL GRANT SELECT ON \`$DB\`.\`$T\` TO '$APP_USER'@'$H';" ;;
+    rol_permiso)    SQL="$SQL GRANT SELECT, INSERT, UPDATE, DELETE ON \`$DB\`.\`$T\` TO '$APP_USER'@'$H';" ;;
+    *)              SQL="$SQL GRANT SELECT, INSERT, UPDATE ON \`$DB\`.\`$T\` TO '$APP_USER'@'$H';" ;;
   esac
 done
 $M -e "$SQL FLUSH PRIVILEGES;" 2>/dev/null
-echo "Permisos actualizados. sigsm_app:"
-$M -e "SHOW GRANTS FOR 'sigsm_app'@'%';" 2>/dev/null | sed 's/^/  /' | head -60
+echo "Permisos actualizados. $APP_USER:"
+$M -e "SHOW GRANTS FOR '$APP_USER'@'$H';" 2>/dev/null | sed 's/^/  /' | head -60

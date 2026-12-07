@@ -27,7 +27,8 @@ final class Auditoria
         ?array $despues = null,
         ?string $motivo = null,
         string $resultado = 'ok',
-        ?int $idUsuario = null
+        ?int $idUsuario = null,
+        bool $sinOrigen = false   // 2.0.7: accesos anónimos de pacientes (QR): sin IP ni navegador
     ): void {
         $idUsuario ??= isset($_SESSION['id_usuario']) ? (int) $_SESSION['id_usuario'] : null;
         $sql = 'INSERT INTO auditoria (id_usuario, accion, entidad, id_entidad, antes, despues, motivo, resultado, ip, user_agent)
@@ -41,8 +42,8 @@ final class Auditoria
         $consulta->bindValue(':despues', $despues === null ? null : json_encode($despues, JSON_UNESCAPED_UNICODE));
         $consulta->bindValue(':m', $motivo === null ? null : mb_substr($motivo, 0, 500));
         $consulta->bindValue(':r', $resultado);
-        $consulta->bindValue(':ip', PHP_SAPI === 'cli' ? 'cli' : Http::ipCliente());
-        $consulta->bindValue(':ua', mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null);
+        $consulta->bindValue(':ip', $sinOrigen ? null : (PHP_SAPI === 'cli' ? 'cli' : Http::ipCliente()));
+        $consulta->bindValue(':ua', $sinOrigen ? null : (mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null));
         $consulta->execute();
     }
 

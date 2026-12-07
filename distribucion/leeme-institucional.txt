@@ -1,0 +1,24 @@
+S.I.G.S.M. — INSTALACIÓN INSTITUCIONAL (limpia)
+=================================================
+
+Sin usuarios, sin pacientes, sin documentos ni registros de prueba. Incluye la estructura completa de
+la base (tablas, índices, relaciones y restricciones), roles, permisos, catálogos sugeridos y parámetros.
+
+PRIMERA VEZ
+  1. Inicie: Windows: INICIAR_WINDOWS.bat · Linux: bash INICIAR_LINUX.sh
+  2. Se crea el archivo CODIGO_INSTALACION.txt (solo visible para su usuario).
+  3. Abra http://127.0.0.1:8182 : aparece el ASISTENTE de primera instalación.
+  4. Ingrese el código, los datos de la institución y cree el ADMINISTRADOR PRINCIPAL
+     (no existen contraseñas predeterminadas).
+  5. Al confirmar, el asistente se cierra para siempre y el código deja de funcionar.
+     Guarde la contraseña del administrador en un lugar seguro y borre CODIGO_INSTALACION.txt.
+
+USO DIARIO
+  Iniciar / Detener / Estado / Respaldar / Restaurar: archivos *_WINDOWS.bat o *_LINUX.sh de esta carpeta.
+  Respalde con regularidad (RESPALDAR_*) y guarde las copias fuera del equipo.
+
+RECONSTRUIR DESDE CERO (borra todo, con respaldo previo obligatorio y confirmación escrita):
+  herramientas/RECONSTRUIR_INSTALACION_(WINDOWS.bat|LINUX.sh) — ver MANUAL_RESPALDOS_Y_RESTAURACION.pdf.
+
+PUBLICACIÓN EN RED / HTTPS: por defecto solo responde en este equipo (127.0.0.1). Para uso real con
+pacientes y teléfonos se recomienda un servidor con HTTPS (ver MANUAL_DOCKER.pdf, «Publicación»).

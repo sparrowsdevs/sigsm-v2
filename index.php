@@ -6,6 +6,13 @@
 require_once __DIR__ . '/Servicios Comunes/Autenticacion/AuthController.php';
 
 $auth = new AuthController();
+
+// 2.0.8: instalación limpia sin configurar → asistente de primera instalación
+require_once __DIR__ . '/Servicios Comunes/Instalacion/EstadoInstalacion.php';
+if (EstadoInstalacion::pendiente()) {
+    header('Location: /Servicios%20Comunes/Instalacion/asistente.php');
+    exit;
+}
 $volver = Http::rutaInternaSegura(is_string($_GET['volver'] ?? null) ? $_GET['volver'] : null);
 
 if ($auth->sesionActiva()) {
@@ -23,17 +30,16 @@ $usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/dat
 <head>
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
-    <title>Inicio de Sesión - Hospital de Clínicas</title>
+    <title>Inicio de Sesión - <?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></title>
     
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
     
-    <link rel="stylesheet" href="assets/css/inicio-sesion.css">
+    <link rel="stylesheet" href="assets/css/inicio-sesion.css?v=2.0.8">
 </head>
 <body>
 
     <div class="contenedor-fondo">
-        <img class="imagen-fondo" alt="Hospital hallway blur" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCbAsT5R3OSCP9oyjy1_ujCis5LY0KmCsYBLqs9HOFkK8noivD8ZyCgo42fYS6DNRMpfVY6AkENFMdPgMkt_CHpZ2dVi3R-VUhrLq1USRPnFHpGIML76kd-22FnxczBAlW7SMlev1D5PxdyEZTAkWH94DTbYC4Fw9GTTbJ_PTtcgyvaElPr6rGMaq5GQz5WWR2JZfM1GbXI1AS9tMHCpmWA-cf8HMO4YG2vsUHs7cl3Gkv23Tv7fznqzycWDJtm3ZjW3flC1n7XffXi">
+        <div class="imagen-fondo" aria-hidden="true"></div>
     </div>
 
     <main class="contenido-principal">
@@ -42,7 +48,7 @@ $usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/dat
             
             <div class="cuerpo-tarjeta">
                 <div class="encabezado-tarjeta">
-                    <img alt="Hospital de Clínicas Dr. Manuel Quintela" class="logo-marca" src="./img/logosigsm.png">
+                    <img alt="Sparrows Devs" class="logo-marca" src="./img/sparrows-devs.png">
                     <h1 class="titulo-login">Inicio de Sesión</h1>
                     <p class="subtitulo">Sistema de Gestión de Servicios Médicos</p>
                 </div>
@@ -103,7 +109,7 @@ $usuariosPrueba = SIGSM_ENTORNO === 'prueba' && is_file(__DIR__ . '/database/dat
     <footer class="pie-global">
         <div class="contenido-pie">
             <span class="copyright-pie">
-                © 2026 Hospital de Clínicas - Sistema de Gestión Documental. Uso Institucional.
+                © <?= date('Y') ?> <?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?> - S.I.G.S.M. Uso institucional.
             </span>
             <div class="enlaces-pie">
                 <span>Protocolo de Privacidad</span>

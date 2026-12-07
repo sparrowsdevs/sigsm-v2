@@ -1,0 +1,18 @@
+# S.I.G.S.M. — imagen de la distribución portátil (Demo e Institucional usan la MISMA imagen).
+# La construye distribucion/construir.sh a partir de un commit del repositorio.
+# BASE: php:8.3-apache oficial, o una imagen local derivada de ella con pdo_mysql (ver construir.sh).
+ARG BASE=php:8.3-apache
+FROM ${BASE}
+ARG VERSION
+ARG COMMIT
+RUN set -eux; php -m | grep -qi '^pdo_mysql$' || docker-php-ext-install pdo_mysql; a2enmod rewrite headers >/dev/null
+COPY conf/sigsm.ini /usr/local/etc/php/conf.d/sigsm.ini
+COPY conf/sigsm.conf /etc/apache2/conf-available/sigsm.conf
+RUN a2enconf sigsm >/dev/null && rm -rf /var/www/html && mkdir -p /var/www/html
+COPY --chown=root:root codigo/ /var/www/html/
+COPY --chown=root:root database/ /opt/sigsm/database/
+RUN set -eux; find /var/www/html /opt/sigsm -type d -exec chmod 755 {} +; find /var/www/html /opt/sigsm -type f -exec chmod 644 {} +; \
+    d="/var/www/html/Modulo Documentacion/uploads/documentos"; mkdir -p "$d"; chown www-data:www-data "$d"; chmod 750 "$d"
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 CMD php -r 'exit(@file_get_contents("http://127.0.0.1/index.php") === false ? 1 : 0);'
+LABEL org.sparrowsdevs.sigsm.version="${VERSION}" org.sparrowsdevs.sigsm.commit="${COMMIT}"
+EXPOSE 80

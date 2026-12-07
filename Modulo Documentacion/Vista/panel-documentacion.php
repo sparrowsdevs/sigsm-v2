@@ -37,10 +37,10 @@ asort($categoriasConDocumentos);
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>Panel de Documentación</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/fuentes/fuentes.css?v=2.0.8">
 
-    <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.6">
+    <link rel="stylesheet" href="assets/css/panel-documentacion.css?v=2.0.7">
+    <link rel="stylesheet" href="assets/css/qr-documento.css?v=2.0.7">
     <link rel="stylesheet" href="../../Servicios Comunes/Vista General/assets/css/navbar.css">
 </head>
 <body>
@@ -110,6 +110,13 @@ asort($categoriasConDocumentos);
                                 Descargar PDF
                             </a>
                         </div>
+                        <?php if ($puedeQr && !empty($documento['token_qr'])): ?>
+                            <button class="btn-qr-doc" type="button" data-qr-documento
+                                    data-url="<?= esc(AccesoPublico::urlDocumento((string) $documento['token_qr'])) ?>"
+                                    data-titulo="<?= esc($documento['titulo']) ?>">
+                                <span class="material-symbols-outlined icon-sm">qr_code_2</span> Mostrar QR
+                            </button>
+                        <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             </section>
@@ -138,7 +145,7 @@ asort($categoriasConDocumentos);
                 </button>
             </div>
             <div class="modal-body">
-                <p class="qr-titulo-impresion">Hospital de Clínicas</p>
+                <p class="qr-titulo-impresion"><?= htmlspecialchars(Parametros::institucion(), ENT_QUOTES, 'UTF-8') ?></p>
                 <div class="qr-lienzo" id="lienzoQr"></div>
                 <p class="qr-instruccion">Escanee este código con la cámara de su celular para ver y descargar los documentos de preparación e indicaciones.</p>
 
@@ -161,8 +168,10 @@ asort($categoriasConDocumentos);
     </div>
 
     <?php endif; ?>
+    <?php if ($puedeQr) { require __DIR__ . '/parcial-qr-documento.php'; } ?>
     <script src="assets/js/qrcode.js"></script>
     <script src="assets/js/qr-pacientes.js"></script>
+    <script src="assets/js/qr-documento.js?v=2.0.7"></script>
     <script src="assets/js/panel-documentacion.js"></script>
 </body>
 </html>
