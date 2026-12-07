@@ -228,6 +228,20 @@ Reglas: el token es la única referencia (cambiar otros parámetros de la URL no
 - **Servidor web:** sin listado de directorios; `database/`, `pruebas/`, `entorno-v2/`, `docker/` y `.git` no son accesibles; cabeceras `X-Content-Type-Options`, `X-Frame-Options` y `Referrer-Policy`; las páginas públicas agregan `Content-Security-Policy` y `noindex`.
 - **Encuestas:** anónimas (sin identificadores ni IP) y con umbral mínimo de respuestas para mostrar promedios.
 
+## Documentación del repositorio
+
+| Documento | Contenido |
+|---|---|
+| [`docs/estado-actual.md`](docs/estado-actual.md) | Versión vigente, ramas y pendientes |
+| [`docs/arquitectura.md`](docs/arquitectura.md) | Componentes y criterios de organización |
+| [`docs/estructura-proyecto.md`](docs/estructura-proyecto.md) | Carpetas y archivos de nivel superior |
+| [`docs/entorno-desarrollo.md`](docs/entorno-desarrollo.md) | Entorno local, scripts, pruebas y migraciones |
+| [`docs/seguridad.md`](docs/seguridad.md) | Dónde residen las políticas del producto y cómo se protegen |
+| [`docs/decisiones-tecnicas/`](docs/decisiones-tecnicas/) | Registro de decisiones técnicas |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Ramas, Pull Requests y commits |
+| [`CHANGELOG.md`](CHANGELOG.md) · [`REGISTRO-DE-VERSIONES.md`](REGISTRO-DE-VERSIONES.md) | Historial de versiones |
+| [`AGENTS.md`](AGENTS.md) · [`CLAUDE.md`](CLAUDE.md) | Instrucciones para agentes de IA |
+
 ## Equipo
 
 **Sparrows Devs**
