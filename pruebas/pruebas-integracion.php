@@ -826,6 +826,19 @@ $pdo->exec("INSERT INTO configuracion (clave, valor, tipo) VALUES ('institucion.
 prueba('El nombre de la institución configurado se muestra en el login y en el repositorio público', str_contains($html, 'Institución Ejemplo') && str_contains($html2, 'Institución Ejemplo'));
 $pdo->exec("UPDATE configuracion SET valor = '' WHERE clave = 'institucion.nombre'"); // vacío = nombre por defecto
 
+seccion('17. Auditoría integral: fragmentos de vista abiertos directo por URL');
+foreach (['/Modulo%20Ambulancias/Vista/parcial-edicion-solicitud.php', '/Servicios%20Comunes/Vista%20General/navbar.php',
+          '/Servicios%20Comunes/Vista%20General/encabezado.php', '/Servicios%20Comunes/Vista%20General/pie.php',
+          '/Servicios%20Comunes/Vista%20General/sin-permiso.php'] as $parcial) {
+    [$c, $html] = http('anon', 'GET', $parcial);
+    prueba("Fragmento $parcial abierto directo: 404 sin contenido ni error", $c === 404 && trim($html) === '');
+}
+$idPend = $nueva('10000002');
+[$c, $html] = http('10000003', 'GET', "/Modulo%20Ambulancias/Vista/seguimiento.php?id=$idPend");
+prueba('Incluido desde «Ver detalle», el formulario de modificación sigue mostrándose', $c === 200 && str_contains($html, 'data-ubicacion-edicion'));
+[$c, $html] = http('10000002', 'GET', '/Modulo%20Administracion/Vista/auditoria.php');
+prueba('Incluida por protegerVista, la página 403 sigue completa (encabezado, aviso y pie)', $c === 403 && str_contains($html, 'Acceso no autorizado') && str_contains($html, 'sigsm.js') && str_contains($html, '</html>'));
+
 echo "\n\033[1mResultado: {$resultados['ok']} pruebas correctas, {$resultados['fallo']} con fallo.\033[0m\n";
 foreach ($fallos as $f) {
     echo "  - $f\n";

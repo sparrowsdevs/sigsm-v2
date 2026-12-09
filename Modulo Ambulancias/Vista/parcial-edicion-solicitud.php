@@ -5,6 +5,10 @@
  * (procesar-solicitud.php, acción «modificar»). Campos protegidos: ver SolicitudModelo::modificarPendiente().
  * Variables: $s, $editable, $modelo, $id, $origen, $destino.
  */
+if (get_included_files()[0] === __FILE__) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 $prioridades = $modelo->prioridades();
 $elementos = $modelo->tiposElemento();
 $lugares = $modelo->ubicacionesInstitucionales();

@@ -1,5 +1,9 @@
 <?php
 /* Página 403 dentro del diseño del sistema (incluida por AuthController::protegerVista). */
+if (get_included_files()[0] === __FILE__) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 $tituloPagina = 'Acceso no autorizado';
 $paginaActual = '';
 require __DIR__ . '/encabezado.php';

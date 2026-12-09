@@ -3,6 +3,10 @@
  * Barra lateral + barra superior comunes. El menú se arma según los PERMISOS
  * del usuario (ver menu.php). Requiere $auth (AuthController) con sesión válida.
  */
+if (get_included_files()[0] === __FILE__) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 if (!isset($auth) || !($auth instanceof AuthController)) {
     throw new RuntimeException('navbar.php requiere que $auth (AuthController) ya esté inicializado.');
 }

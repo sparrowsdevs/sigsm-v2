@@ -1,5 +1,9 @@
 <?php
 /* Cierre común de las pantallas internas. Variables: $scriptsExtra (rutas absolutas). */
+if (get_included_files()[0] === __FILE__) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 $scriptsExtra = $scriptsExtra ?? [];
 ?>
     </main>
