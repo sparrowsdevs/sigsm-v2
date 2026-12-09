@@ -19,7 +19,7 @@ La aplicación queda en <http://127.0.0.1:8090/index.php>.
 
 ## Scripts de `entorno-v2/`
 
-Se ejecutan con `sh`, porque no tienen bit de ejecución en git.
+Se pueden ejecutar con `sh` o directamente (`./`). Tienen bit de ejecución en git desde la auditoría integral del 2026-12-09.
 
 | Script | Qué hace |
 |---|---|
@@ -36,7 +36,7 @@ sh entorno-v2/recrear-base-prueba.sh
 docker compose -f entorno-v2/docker-compose.yml exec -T app php pruebas/pruebas-integracion.php
 ```
 
-- La versión 2.0.8 tiene 219 pruebas de integración.
+- Hay 226 pruebas de integración: las 219 de la versión 2.0.8 y 7 de la auditoría integral (sección 17).
 - Los verificadores `pruebas/verificar-logins.php` y `pruebas/verificar-funcionario.php` son de solo lectura.
 - `pruebas/verificar-demo.php` crea datos: no se ejecuta en instancias compartidas.
 

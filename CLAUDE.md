@@ -4,7 +4,7 @@ Las reglas generales para cualquier agente están en `AGENTS.md`: leelo primero.
 
 ## Particularidades del entorno
 
-- Los scripts `.sh` de `entorno-v2/` no tienen bit de ejecución en git. Se ejecutan con `sh` (`sh entorno-v2/recrear-base-prueba.sh`), no con `./`.
+- Los scripts `.sh` tienen bit de ejecución en git desde el 2026-12-09. Igual se pueden ejecutar con `sh` (`sh entorno-v2/recrear-base-prueba.sh`).
 - Las pruebas se ejecutan dentro del contenedor: `docker compose -f entorno-v2/docker-compose.yml exec -T app php pruebas/pruebas-integracion.php`.
 - Con `set -o pipefail`, `grep -q` en una tubería puede dar falsos negativos (SIGPIPE). Conviene usar `grep -c` o capturar la salida en una variable.
 
