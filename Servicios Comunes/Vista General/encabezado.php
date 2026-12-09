@@ -4,6 +4,10 @@
  * Material Symbols, panel-gestion.css como base de componentes y navbar.css).
  * Variables: $tituloPagina, $estilosExtra (array de rutas absolutas), $paginaActual.
  */
+if (get_included_files()[0] === __FILE__) { // abierto directo por URL: no es una página
+    http_response_code(404);
+    exit;
+}
 $tituloPagina = $tituloPagina ?? 'S.I.G.S.M.';
 $estilosExtra = $estilosExtra ?? [];
 ?>
