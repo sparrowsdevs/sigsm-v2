@@ -1,6 +1,6 @@
 # Estado actual — S.I.G.S.M. V2
 
-Fecha de corte: 2026-12-07.
+Fecha de corte: 2026-12-09 (auditoría integral; ver `AUDITORIA_INTEGRAL_REPOSITORIO.md`).
 
 ## Versión
 
@@ -18,10 +18,8 @@ La funcionalidad está descrita en `README.md`. La 2.0.8 agrega la distribución
 
 ## Pendientes conocidos
 
-- Pull Request de `version/2.0.8` (o de `develop`) hacia `main`.
-- Release de GitHub para `v2.0.8`.
-- El tag `v2.0.7` figura en `REGISTRO-DE-VERSIONES.md`, pero no existe en el repositorio.
-- Los scripts `.sh` de `entorno-v2/` no tienen bit de ejecución en git.
-- `generar-hash.php` está en `.gitignore`, pero sigue versionado.
+- Integrar `develop` en `main` (Pull Request #2), con revisión de un integrante distinto del autor.
+- El tag `v2.0.7` no existe en el repositorio. Crearlo sobre `2a9cd21` requiere autorización (ver `CLAUDE.md`).
+- `generar-hash.php` (herramienta heredada de la V1) está en `.gitignore`, pero sigue versionado. No llega a la imagen ni a la distribución, y Apache lo bloquea. Quitarlo es decisión del equipo.
 - Revisión de las políticas del producto, reservada a la reunión del equipo (ver `docs/seguridad.md`).
 - Manual de usuario de la V2 actualizado a la última versión.

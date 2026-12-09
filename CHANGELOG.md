@@ -13,3 +13,4 @@ El detalle de cada versión está en [`REGISTRO-DE-VERSIONES.md`](REGISTRO-DE-VE
 ## Sin publicar
 
 - Documentación del repositorio: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `CHANGELOG.md` y `docs/`.
+- Auditoría integral (2026-12-09): los fragmentos de vista abiertos directo por URL responden 404; los scripts `.sh` tienen bit de ejecución; 226 pruebas. Ver `AUDITORIA_INTEGRAL_REPOSITORIO.md`.
